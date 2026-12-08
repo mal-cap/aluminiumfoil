@@ -1,6 +1,6 @@
 # Installing Ownfoil
 
-Ownfoil is a web server listening on port `8465`, so anything that can run a Docker container or a Python environment will do - a NAS, a Raspberry Pi, an old laptop or your own desktop.
+Ownfoil is a web server listening on port `8465` by default (see [Listen address](#listen-address)), so anything that can run a Docker container or a Python environment will do - a NAS, a Raspberry Pi, an old laptop or your own desktop.
 
 - [Using Docker](#using-docker)
 - [Using uv (Windows users do this)](#using-uv)
@@ -89,6 +89,7 @@ This is usefull if you don't want to remember the `docker run` command and have 
 | `PUID` / `PGID` | UID and GID of the user running the app in the container, `1000:1000` by default. |
 | `USER_ADMIN_NAME` / `USER_ADMIN_PASSWORD` | Creates (or updates) an admin user at every startup. |
 | `USER_GUEST_NAME` / `USER_GUEST_PASSWORD` | Creates (or updates) a regular user with shop access at every startup. |
+| `OWNFOIL_HOST` / `OWNFOIL_PORT` | Address and port the server listens on, `0.0.0.0` and `8465` by default - see [Listen address](#listen-address). |
 
 > [!TIP]
 > You can control the `UID` and `GID` of the user running the app in the container with the `PUID` and `PGID` environment variables. By default the user is created with `1000:1000`. If you want to have the same ownership for mounted directories, you need to set those variables with the UID and GID returned by the `id` command.
@@ -127,6 +128,22 @@ ownfoil --no-browser
 On Windows, Gunicorn cannot run, so it's best suited for local/personal use there rather than a production deployment.
 </details>
 
+# Listen address
+
+By default Ownfoil listens on port `8465` of every network interface. Two environment variables change that, whichever way you run it (Docker, uv or Python):
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `OWNFOIL_HOST` | `0.0.0.0` | Address to listen on. An IPv4 address, an IPv6 address (`::1`, or `[::1]`), or a hostname. `0.0.0.0` means every IPv4 interface, `::` every interface. |
+| `OWNFOIL_PORT` | `8465` | TCP port to listen on, from `1` to `65535`. |
+
+An empty value counts as unset. An invalid value stops Ownfoil at startup with a message naming the variable, rather than serving somewhere unexpected.
+
+The port reported to clients by [discovery](./Usage.md#discovery) follows `OWNFOIL_PORT`. Discovery itself always listens on UDP port `8465`, which is where clients send their request.
+
+> [!TIP]
+> With Docker, keep the defaults and change the host side of the port mapping instead, i.e. `-p 8080:8465`. If you do set `OWNFOIL_PORT` in a container, the container side of the mapping (and `service.ports.targetPort` in the Helm chart) has to match it.
+
 # Using Unraid
 
 Ownfoil is available on the [Community Apps store](https://ca.unraid.net/apps/ownfoil-19wo90o0t5ul8s), install it from the template.
@@ -152,12 +169,13 @@ Exposing your shop to the internet is done with a reverse proxy in front of Ownf
 
 * Send the `X-Forwarded-Proto` header, and make sure it does __not__ serve the shop over plain `http` (or redirect it to `https`). Ownfoil only enforces host verification on secure requests, so a proxy that leaves `http` open means anyone who learns your URL can use your shop.
 * Don't set a small request body limit, clients download multi-GB files through it.
+* When the proxy runs on the same machine, set `OWNFOIL_HOST=127.0.0.1` (and `OWNFOIL_PORT` if `8465` is taken) so Ownfoil only accepts connections from it, and point the proxy at that address. Otherwise the shop also answers directly on every interface, bypassing the proxy and its `https`. Clients on your local network then can't reach Ownfoil directly either, so turn [discovery](./Usage.md#discovery) off, as the port it reports would not answer them. See [Listen address](#listen-address).
 
 Once that is done, set the `Shop URL` in the `Settings` to the same hostname - see [Shop](./Usage.md#shop) for what it does and how to configure it.
 
 # First run
 
-On the first start Ownfoil creates the `config` and `data` directories, downloads titledb, and starts serving the Web UI on port `8465`. Open it with your computer/server IP and port, i.e. `http://localhost:8465` from the same computer or `http://192.168.1.100:8465` from a device in your network.
+On the first start Ownfoil creates the `config` and `data` directories, downloads titledb, and starts serving the Web UI on port `8465` (or `OWNFOIL_PORT`). Open it with your computer/server IP and port, i.e. `http://localhost:8465` from the same computer or `http://192.168.1.100:8465` from a device in your network.
 
 > [!CAUTION]
 > Until an admin account is created, __authentication is disabled and anyone who can reach the Web UI can change the configuration of your shop__. Creating that account is the first thing to do.

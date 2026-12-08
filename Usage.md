@@ -75,7 +75,7 @@ Admin only, for configuring other services your Ownfoil server interfaces with.
 | --- | --- | --- |
 | `Enabled` | enabled | Listen for and answer discovery requests from clients on the local network. |
 
-Discovery lets a client on your Switch find your shop by itself, instead of you typing its address on the console. The client broadcasts a request on your local network on UDP port `8465`, and Ownfoil answers with the shop name, the port to reach it on and the remote `Shop URL` if you configured one.
+Discovery lets a client on your Switch find your shop by itself, instead of you typing its address on the console. The client broadcasts a request on your local network on UDP port `8465`, and Ownfoil answers with the shop name, the port to reach it on (`8465`, or the one set with [`OWNFOIL_PORT`](./Install.md#listen-address)) and the remote `Shop URL` if you configured one.
 
 It only works when your Switch and Ownfoil are on the same network, but the remote `Shop URL` is reported in the discovery response: in Sphaira it is then saved and used when away from home.
 
