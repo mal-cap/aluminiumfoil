@@ -38,6 +38,12 @@ ACCESS = [
 ]
 
 
+@pytest.fixture(params=["", "/ownfoil"], ids=["root", "prefixed"])
+def url_prefix(request):
+    """Each test runs with the app at the root, and again mounted below a URL prefix."""
+    return request.param
+
+
 def handshake(shop, user=None, password=None):
     headers = {}
     if user:

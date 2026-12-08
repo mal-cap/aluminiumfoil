@@ -11,6 +11,12 @@ from settings import set_shop_settings
 FILENAME = "Test Game [0100000000010000][v0].nsp"
 
 
+@pytest.fixture(params=["", "/ownfoil"], ids=["root", "prefixed"])
+def url_prefix(request):
+    """Each test runs with the app at the root, and again mounted below a URL prefix."""
+    return request.param
+
+
 @pytest.fixture
 def shop(shop_app):
     set_shop_settings({"public": True})

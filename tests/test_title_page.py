@@ -32,6 +32,12 @@ query TitleDetails($titleId: ID!) {
 }"""
 
 
+@pytest.fixture(params=["", "/ownfoil"], ids=["root", "prefixed"])
+def url_prefix(request):
+    """Each test runs with the app at the root, and again mounted below a URL prefix."""
+    return request.param
+
+
 @pytest.fixture
 def catalogue(tmp_path, monkeypatch):
     """One title, catalogued and owned."""
