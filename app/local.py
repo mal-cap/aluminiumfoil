@@ -9,18 +9,23 @@ import webbrowser
 
 from werkzeug.serving import make_server
 
-from constants import HTTP_PORT
+from utils import format_host_port, listen_address_or_exit
 
 logger = logging.getLogger('main')
 
-HOST = '0.0.0.0'
-PORT = HTTP_PORT
+# Addresses that listen on every interface rather than name one a browser can open.
+WILDCARD_HOSTS = ('0.0.0.0', '::')
 
 
-def _ui_url():
-    """URL to open, preferring the LAN IP since loopback can be unreachable on Windows."""
-    from utils import get_lan_ip
-    return f'http://{get_lan_ip() or "127.0.0.1"}:{PORT}'
+def _ui_url(host, port):
+    """URL to open for a server bound to host:port.
+
+    Bound to every interface, prefer the LAN IP since loopback can be unreachable on Windows.
+    """
+    if host in WILDCARD_HOSTS:
+        from utils import get_lan_ip
+        host = get_lan_ip() or '127.0.0.1'
+    return f'http://{format_host_port(host, port)}'
 
 
 def _open_ui(url):
@@ -34,6 +39,9 @@ def _open_ui(url):
 
 
 def main(open_browser=False):
+    # Checked first, so a mistyped address fails before any initialization work.
+    host, port = listen_address_or_exit()
+
     import app as app_mod
     from app import app, init
     from db import init_db
@@ -55,13 +63,13 @@ def main(open_browser=False):
 
     server = None
     try:
-        logger.info(f'Initialization done, starting local server on http://{HOST}:{PORT} ...')
+        logger.info(f'Initialization done, starting local server on http://{format_host_port(host, port)} ...')
         # Built before serving so the socket is already listening: a browser opened here
         # cannot race the bind, it just waits in the accept backlog.
-        server = make_server(HOST, PORT, app, threaded=True)
+        server = make_server(host, port, app, threaded=True)
         server.log_startup()
         if open_browser:
-            _open_ui(_ui_url())
+            _open_ui(_ui_url(host, port))
         server.serve_forever()
     finally:
         # make_server exits the process on a bind failure, so guard the cleanup below.

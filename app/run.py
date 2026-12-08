@@ -3,8 +3,7 @@ import logging
 from gunicorn.app.base import BaseApplication
 from gunicorn.glogging import Logger as GunicornLogger
 
-from constants import HTTP_PORT
-from utils import ColoredFormatter, LOG_FORMAT, LOG_DATEFMT
+from utils import ColoredFormatter, LOG_FORMAT, LOG_DATEFMT, format_host_port, listen_address_or_exit
 from worker_pool import WorkerPool
 
 
@@ -39,7 +38,27 @@ class OwnfoilServer(BaseApplication):
 logger = logging.getLogger('main')
 
 
+def gunicorn_options(host, port, **hooks):
+    """The Gunicorn settings to serve the app on host:port, with the given server hooks."""
+    return {
+        'bind': format_host_port(host, port),
+        'workers': 1,
+        'worker_class': 'gthread',
+        # Each open realtime WebSocket pins a thread for its lifetime, so the pool has to
+        # leave room for ordinary requests alongside every watching browser tab.
+        'threads': 16,
+        'accesslog': '-',
+        'access_log_format': 'Handled request: %(h)s %(u)s %(s)s %(L)ss %(m)s %(U)s',
+        'logger_class': OwnfoilLogger,
+        'proc_name': 'ownfoil',
+        **hooks,
+    }
+
+
 def main():
+    # Checked first, so a mistyped address fails before any initialization work.
+    host, port = listen_address_or_exit()
+
     import app as app_mod
     from app import app, init
     from db import init_db
@@ -80,23 +99,10 @@ def main():
         if app_mod.watcher is not None:
             app_mod.watcher.stop()
 
-    options = {
-        'bind': f'0.0.0.0:{HTTP_PORT}',
-        'workers': 1,
-        'worker_class': 'gthread',
-        # Each open realtime WebSocket pins a thread for its lifetime, so the pool has to
-        # leave room for ordinary requests alongside every watching browser tab.
-        'threads': 16,
-        'accesslog': '-',
-        'access_log_format': 'Handled request: %(h)s %(u)s %(s)s %(L)ss %(m)s %(U)s',
-        'logger_class': OwnfoilLogger,
-        'proc_name': 'ownfoil',
-        'post_fork': post_fork,
-        'post_worker_init': post_worker_init,
-        'worker_exit': worker_exit,
-    }
+    options = gunicorn_options(host, port, post_fork=post_fork,
+                               post_worker_init=post_worker_init, worker_exit=worker_exit)
 
-    logger.info('Initialization done, starting Gunicorn server...')
+    logger.info(f'Initialization done, starting Gunicorn server on {options["bind"]}...')
     OwnfoilServer(app, options).run()
 
 

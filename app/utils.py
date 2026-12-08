@@ -246,6 +246,48 @@ def get_lan_ip(family=socket.AF_INET):
         return None
     return ip
 
+_HOSTNAME_RE = re.compile(r'^[A-Za-z0-9._-]+$')
+
+def listen_address(environ=None):
+    """The (host, port) the web server binds, from OWNFOIL_HOST and OWNFOIL_PORT.
+
+    Unset or empty, they default to HTTP_HOST and HTTP_PORT. The host is returned bare, so an
+    IPv6 address given in its URL form (`[::1]`) is unwrapped. Raises ValueError, naming the
+    variable at fault, when either value cannot be bound.
+    """
+    environ = os.environ if environ is None else environ
+
+    host = (environ.get('OWNFOIL_HOST') or '').strip()
+    if host.startswith('[') and host.endswith(']'):
+        host = host[1:-1].strip()
+    host = host or HTTP_HOST
+    if ':' in host:
+        try:
+            ipaddress.IPv6Address(host)
+        except ValueError:
+            raise ValueError(f'OWNFOIL_HOST must be an IP address or a hostname, got {host!r} '
+                             '(set the port with OWNFOIL_PORT).') from None
+    elif not _HOSTNAME_RE.match(host):
+        raise ValueError(f'OWNFOIL_HOST must be an IP address or a hostname, got {host!r}.')
+
+    raw_port = (environ.get('OWNFOIL_PORT') or '').strip()
+    if not raw_port:
+        return host, HTTP_PORT
+    if not (raw_port.isascii() and raw_port.isdigit()) or not 1 <= int(raw_port) <= 65535:
+        raise ValueError(f'OWNFOIL_PORT must be a number between 1 and 65535, got {raw_port!r}.')
+    return host, int(raw_port)
+
+def listen_address_or_exit(environ=None):
+    """listen_address() for an entrypoint: an unusable value stops the server before it starts."""
+    try:
+        return listen_address(environ)
+    except ValueError as e:
+        raise SystemExit(f'Cannot start Ownfoil: {e}') from None
+
+def format_host_port(host, port):
+    """`host:port`, with an IPv6 host in brackets as bind strings and URLs expect it."""
+    return f'[{host}]:{port}' if ':' in host else f'{host}:{port}'
+
 def allowed_file(filename):
     return '.' in filename and \
            filename.rsplit('.', 1)[1].lower() in ['keys', 'txt']
