@@ -215,7 +215,9 @@ def test_logging_in_and_out_lands_on_the_prefixed_library(shop_app):
 
 
 def test_the_session_cookie_is_scoped_to_the_prefix(shop_app):
-    """Other applications behind the same proxy share the host, and must not see it."""
+    """Other applications behind the same proxy share the host: the path keeps their cookies
+    of the same name from colliding with it. It is not a security boundary - a page on the
+    same origin can still read or use it - so it does not keep it from them."""
     cookie = login(shop_app.client).headers["Set-Cookie"]
 
     assert f"Path={shop_app.url_prefix or '/'}" in cookie

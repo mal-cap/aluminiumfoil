@@ -92,7 +92,8 @@ def configure_url_prefix(app, prefix):
 
     Installs PrefixMiddleware on first use and updates it after, so it can be called again,
     as the tests do. The session and remember-me cookies are scoped to the prefix, so they
-    stay apart from other applications sharing the host behind the same proxy.
+    don't collide with other applications' cookies on the same host. That is not isolation:
+    pages on the same origin can still read and use them.
     """
     global _mounted
     prefix = normalize_url_prefix(prefix)

@@ -25,6 +25,7 @@ import titledb
 import acquisition
 import os
 import secrets
+from secure_cookies import configure_secure_cookies
 from url_prefix import address_with_prefix, configure_url_prefix, url_prefix_from_env
 from clients import CyberFoilClient, TinfoilClient, SphairaClient
 
@@ -169,6 +170,8 @@ def create_app(db_uri=None):
 
     db.init_app(app)
     migrate.init_app(app, db)
+    # Before login_manager.init_app, so its hook runs after Flask-Login's.
+    configure_secure_cookies(app)
     login_manager.init_app(app)
 
     app.register_blueprint(auth_blueprint)
