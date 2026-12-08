@@ -12,6 +12,7 @@ import os
 import re
 import threading
 import time
+from urllib.parse import urlsplit
 
 # Retrieve main logger
 logger = logging.getLogger('main')
@@ -288,12 +289,30 @@ def init_users(app):
         if os.environ.get('USER_GUEST_NAME') is not None:
             init_user_from_environment(environment_name="USER_GUEST", admin=False)
 
+def safe_next_url(next_url):
+    """`next_url` if it is a path of this app, else the library: never another site.
+
+    Only an absolute path below the app's root (its URL prefix included) is kept. A
+    scheme, a host, `//host` and `/\\host` (which browsers read as `//host`) are refused.
+    """
+    fallback = url_for('index')
+    if not next_url or '\\' in next_url or any(ord(c) < 0x20 for c in next_url):
+        return fallback
+    parts = urlsplit(next_url)
+    if parts.scheme or parts.netloc or not next_url.startswith('/') \
+            or next_url.startswith('//'):
+        return fallback
+    root = request.script_root.rstrip('/')
+    if root and next_url != root and not next_url.startswith(root + '/'):
+        return fallback
+    return next_url
+
 @auth_blueprint.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "GET":
         next_url = request.args.get('next', '')
         if current_user.is_authenticated:
-            return redirect(next_url if len(next_url) else url_for('index'))
+            return redirect(safe_next_url(next_url))
         return render_template('login.html', title='Login')
         
     # login code goes here
@@ -314,7 +333,7 @@ def login():
     logger.info(f'Sucessfull login for user {username}')
     login_user(user, remember=remember)
 
-    return redirect(next_url if len(next_url) else url_for('index'))
+    return redirect(safe_next_url(next_url))
 
 @auth_blueprint.route('/profile')
 @login_required
