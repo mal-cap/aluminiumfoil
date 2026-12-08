@@ -293,7 +293,7 @@ def login():
     if request.method == "GET":
         next_url = request.args.get('next', '')
         if current_user.is_authenticated:
-            return redirect(next_url if len(next_url) else '/')
+            return redirect(next_url if len(next_url) else url_for('index'))
         return render_template('login.html', title='Login')
         
     # login code goes here
@@ -314,7 +314,7 @@ def login():
     logger.info(f'Sucessfull login for user {username}')
     login_user(user, remember=remember)
 
-    return redirect(next_url if len(next_url) else '/')
+    return redirect(next_url if len(next_url) else url_for('index'))
 
 @auth_blueprint.route('/profile')
 @login_required
@@ -435,4 +435,4 @@ def signup_post():
 @login_required
 def logout():
     logout_user()
-    return redirect('/')
+    return redirect(url_for('index'))

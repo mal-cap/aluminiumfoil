@@ -305,7 +305,7 @@ def index(path=None):
 
     # Browser request - serve web UI
     elif path:
-        return redirect('/')
+        return redirect(url_for('index'))
 
     if not get_settings()['shop']['public']:
         return access_shop_auth()
@@ -332,7 +332,7 @@ def title_page(title_id):
 @app.route('/admin')
 @access_required('admin')
 def admin_page():
-    return redirect('/admin/settings')
+    return redirect(url_for('settings_page'))
 
 @app.route('/admin/settings')
 @access_required('admin')

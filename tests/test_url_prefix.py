@@ -6,9 +6,17 @@ prefix, and everything a shop client is given has to resolve against the address
 was configured with, which already ends in it. Most tests run twice: at the root, where
 nothing may change, and below the prefix.
 """
+import json
+import re
+import socket
+import threading
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 from flask.testing import FlaskClient
+from werkzeug.serving import make_server
 
+import fixture
 from url_prefix import PrefixMiddleware, normalize_url_prefix, url_prefix_from_env
 
 PREFIX = "/ownfoil"
@@ -22,6 +30,12 @@ def url_prefix(request):
 def raw_client(shop):
     """A client that sends paths as given, like someone reaching the port directly."""
     return FlaskClient(shop.app, shop.app.response_class)
+
+
+def login(client, user="admin"):
+    response = client.post("/login", data={"user": user, "password": fixture.PASSWORDS[user]})
+    assert response.status_code == 302, response.get_data(as_text=True)
+    return response
 
 
 # --- Configuration ---------------------------------------------------------------------
@@ -115,3 +129,116 @@ def test_nothing_is_served_outside_the_prefix(shop_app, method, path):
 
     assert response.status_code == 404
     assert f"{shop_app.url_prefix}/" in response.get_data(as_text=True)
+
+
+# --- Pages --------------------------------------------------------------------------------
+
+# Attributes holding a URL the browser will request or navigate to.
+URL_ATTRIBUTE = re.compile(r'\b(?:href|src|action)="([^"]*)"')
+SCRIPT = re.compile(r"<script\b[^>]*>(.*?)</script>", re.S)
+# A root path spelled out in script, without the appUrl() that adds the prefix.
+SCRIPT_ROOT_PATH = re.compile(r"(?<!appUrl\()[\"'`]/(?:api|admin|title|login|logout|setup|static|site)\b")
+
+
+def assert_links_stay_below(prefix, html):
+    for url in URL_ATTRIBUTE.findall(html):
+        if url.startswith("/") and not url.startswith("//"):
+            assert url == prefix or url.startswith(prefix + "/"), f"link outside {prefix or '/'}: {url}"
+    scripts = "\n".join(SCRIPT.findall(html))
+    assert not SCRIPT_ROOT_PATH.findall(scripts), SCRIPT_ROOT_PATH.findall(scripts)
+
+
+@pytest.fixture
+def languages(monkeypatch, tmp_path):
+    """The settings page lists titledb's languages, which a test install has not downloaded."""
+    import app as app_mod
+    (tmp_path / "languages.json").write_text(json.dumps({"US": ["en"]}))
+    monkeypatch.setattr(app_mod, "TITLEDB_DIR", str(tmp_path))
+
+
+ADMIN_PAGES = ["/", "/setup", "/title/0100000000010000", "/admin/settings", "/admin/services",
+               "/admin/files", "/admin/tasks", "/admin/stats"]
+
+
+@pytest.mark.parametrize("page", ADMIN_PAGES)
+def test_pages_link_only_below_the_prefix(shop_app, languages, page):
+    login(shop_app.client)
+    response = shop_app.client.get(page)
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200, html
+    assert f'<meta name="base-path" content="{shop_app.url_prefix}">' in html
+    assert_links_stay_below(shop_app.url_prefix, html)
+
+
+def test_the_login_page_posts_below_the_prefix(shop_app):
+    html = shop_app.client.get("/login").get_data(as_text=True)
+
+    assert f'action="{shop_app.url_prefix}/login"' in html
+    assert_links_stay_below(shop_app.url_prefix, html)
+
+
+def test_the_web_manifest_points_at_prefixed_icons(shop_app):
+    manifest = json.loads(shop_app.client.get("/site.webmanifest").get_data(as_text=True))
+
+    assert all(icon["src"].startswith(shop_app.url_prefix + "/static/") for icon in manifest["icons"])
+
+
+def test_static_files_are_served_below_the_prefix(shop_app):
+    for path in ("/static/style.css", "/static/js/paths.js", "/static/js/realtime.js"):
+        response = shop_app.client.get(path)
+        assert response.status_code == 200, path
+        response.close()
+
+
+# --- Redirects and the session --------------------------------------------------------------
+
+def test_an_anonymous_admin_visit_is_sent_to_the_prefixed_login(shop_app):
+    response = shop_app.client.get("/admin/settings")
+    location = urlsplit(response.location)
+
+    assert response.status_code == 302
+    assert location.path == f"{shop_app.url_prefix}/login"
+    # The page to come back to, as the browser will have to ask for it.
+    assert parse_qs(location.query)["next"] == [f"{shop_app.url_prefix}/admin/settings"]
+
+
+def test_logging_in_and_out_lands_on_the_prefixed_library(shop_app):
+    assert login(shop_app.client).location == f"{shop_app.url_prefix}/"
+    assert shop_app.client.get("/logout").location == f"{shop_app.url_prefix}/"
+
+
+def test_the_session_cookie_is_scoped_to_the_prefix(shop_app):
+    """Other applications behind the same proxy share the host, and must not see it."""
+    cookie = login(shop_app.client).headers["Set-Cookie"]
+
+    assert f"Path={shop_app.url_prefix or '/'}" in cookie
+
+
+def test_server_side_redirects_stay_below_the_prefix(shop_app):
+    login(shop_app.client)
+
+    assert shop_app.client.get("/admin").location == f"{shop_app.url_prefix}/admin/settings"
+    assert shop_app.client.get("/no/such/page").location == f"{shop_app.url_prefix}/"
+
+
+# --- The realtime WebSocket, over a real server ---------------------------------------------
+
+def test_the_realtime_socket_upgrades_below_the_prefix(shop_app):
+    """flask-sock takes the socket over from the server, so this needs a real one."""
+    server = make_server("127.0.0.1", 0, shop_app.app, threaded=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with socket.create_connection(("127.0.0.1", server.server_port), timeout=5) as conn:
+            conn.sendall((
+                f"GET {shop_app.url_prefix}/api/ws?topics=tasks HTTP/1.1\r\n"
+                f"Host: 127.0.0.1:{server.server_port}\r\n"
+                "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+            ).encode())
+            status_line = conn.recv(1024).split(b"\r\n", 1)[0]
+        assert b" 101 " in status_line, status_line
+    finally:
+        server.shutdown()
+        server.server_close()

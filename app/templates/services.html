@@ -41,7 +41,7 @@
         }
 
         $.ajax({
-            url: "/api/settings/services",
+            url: appUrl("/api/settings/services"),
             type: 'POST',
             data: JSON.stringify(data),
             contentType: "application/json",
@@ -52,7 +52,7 @@
     }
 
     $(document).ready(function () {
-        $.getJSON("/api/settings", function (result) {
+        $.getJSON(appUrl("/api/settings"), function (result) {
             $('#discoveryEnabledCheck').prop('checked', result['services']['discovery']['enabled']);
         });
     });

@@ -7,27 +7,27 @@
         <nav class="settings-sidebar bg-body-tertiary border-end">
             <ul class="nav flex-column">
                 <li class="nav-item">
-                    <a class="nav-link{% if request.path == '/admin/settings' %} active{% endif %}" href="/admin/settings">
+                    <a class="nav-link{% if request.path == '/admin/settings' %} active{% endif %}" href="{{ url_for('settings_page') }}">
                         Settings
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link{% if request.path.startswith('/admin/services') %} active{% endif %}" href="/admin/services">
+                    <a class="nav-link{% if request.path.startswith('/admin/services') %} active{% endif %}" href="{{ url_for('services_page') }}">
                         Services
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link{% if request.path.startswith('/admin/files') %} active{% endif %}" href="/admin/files">
+                    <a class="nav-link{% if request.path.startswith('/admin/files') %} active{% endif %}" href="{{ url_for('files_page') }}">
                         Files
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link{% if request.path.startswith('/admin/tasks') %} active{% endif %}" href="/admin/tasks">
+                    <a class="nav-link{% if request.path.startswith('/admin/tasks') %} active{% endif %}" href="{{ url_for('tasks_page') }}">
                         Tasks
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link{% if request.path.startswith('/admin/stats') %} active{% endif %}" href="/admin/stats">
+                    <a class="nav-link{% if request.path.startswith('/admin/stats') %} active{% endif %}" href="{{ url_for('stats_page') }}">
                         Stats
                     </a>
                 </li>

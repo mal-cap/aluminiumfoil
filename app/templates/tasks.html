@@ -79,7 +79,7 @@
     }
 
     async function mutate(query, variables) {
-        const r = await fetch('/api/graphql', {
+        const r = await fetch(appUrl('/api/graphql'), {
             method: 'POST',
             headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
             credentials: 'same-origin',

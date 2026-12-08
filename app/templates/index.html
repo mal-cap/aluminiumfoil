@@ -166,7 +166,7 @@
         if (variables && Object.keys(variables).length) {
             params.set('variables', JSON.stringify(variables));
         }
-        const r = await fetch('/api/graphql?' + params.toString(), {
+        const r = await fetch(appUrl('/api/graphql?') + params.toString(), {
             method: 'GET',
             headers: {'Accept': 'application/json'},
             credentials: 'same-origin',
@@ -343,8 +343,8 @@
                 title_id: title.titleId,
                 title_id_name: title.name || 'Unrecognized',
                 name: title.name || 'Unrecognized',
-                bannerUrl: (meta.banner || {}).url || '',
-                iconUrl: (meta.icon || {}).url || '',
+                bannerUrl: appUrl((meta.banner || {}).url || ''),
+                iconUrl: appUrl((meta.icon || {}).url || ''),
                 app_type: 'BASE',
                 owned: ownership.haveBase,
                 has_latest_version: ownership.haveBase && ownership.upToDate,
@@ -360,8 +360,8 @@
             title_id: title.titleId,
             title_id_name: title.name || 'Unrecognized',
             name: meta.name || 'Unrecognized',
-            bannerUrl: (meta.banner || {}).url || '',
-            iconUrl: (meta.icon || {}).url || '',
+            bannerUrl: appUrl((meta.banner || {}).url || ''),
+            iconUrl: appUrl((meta.icon || {}).url || ''),
             app_type: app.appType,
             owned: app.owned,
             has_latest_version: ownedVersions.length > 0 && Math.max(...ownedVersions) >= highest,
@@ -388,7 +388,7 @@
         games.forEach(function (game) {
             const gameCol = $('<div class="col game-col"></div>').addClass(cardColumnClasses());
 
-            const link = $('<a class="game-link"></a>').attr('href', `/title/${game.title_id}`);
+            const link = $('<a class="game-link"></a>').attr('href', appUrl(`/title/${game.title_id}`));
             const card = $('<div class="card text-bg-dark game-card"></div>');
 
             card.append(cardArtwork(game));
@@ -455,12 +455,12 @@
         gameGrid.empty(); // Clear existing games
 
         apps.forEach(app => {
-            const iconUrl = ((app.titledb || {}).icon || {}).url || '';
+            const iconUrl = appUrl(((app.titledb || {}).icon || {}).url || '');
             const icon = iconUrl
                 ? $('<img class="game-icon">').attr('src', iconUrl)
                 : $('<div class="game-icon game-icon--missing"><span class="art-missing">Missing artwork</span></div>');
             const link = $('<a class="game-icon-link"></a>')
-                .attr('href', `/title/${(app.title || {}).titleId}`).append(icon);
+                .attr('href', appUrl(`/title/${(app.title || {}).titleId}`)).append(icon);
             gameGrid.append(link);
         });
 

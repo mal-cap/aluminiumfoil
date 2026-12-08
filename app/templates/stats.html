@@ -133,7 +133,7 @@
             // GET, like the library grid: the endpoint ETags its responses, so a refresh
             // that changes nothing costs a 304.
             const params = new URLSearchParams({query: STATS_QUERY});
-            const r = await fetch('/api/graphql?' + params.toString(), {
+            const r = await fetch(appUrl('/api/graphql?') + params.toString(), {
                 headers: {'Accept': 'application/json'},
                 credentials: 'same-origin',
             });
