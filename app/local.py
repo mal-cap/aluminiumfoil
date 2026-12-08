@@ -10,6 +10,7 @@ import webbrowser
 from werkzeug.serving import make_server
 
 from constants import HTTP_PORT
+from url_prefix import mounted_prefix
 
 logger = logging.getLogger('main')
 
@@ -20,7 +21,7 @@ PORT = HTTP_PORT
 def _ui_url():
     """URL to open, preferring the LAN IP since loopback can be unreachable on Windows."""
     from utils import get_lan_ip
-    return f'http://{get_lan_ip() or "127.0.0.1"}:{PORT}'
+    return f'http://{get_lan_ip() or "127.0.0.1"}:{PORT}{mounted_prefix()}'
 
 
 def _open_ui(url):
@@ -55,7 +56,7 @@ def main(open_browser=False):
 
     server = None
     try:
-        logger.info(f'Initialization done, starting local server on http://{HOST}:{PORT} ...')
+        logger.info(f'Initialization done, starting local server on http://{HOST}:{PORT}{mounted_prefix()} ...')
         # Built before serving so the socket is already listening: a browser opened here
         # cannot race the bind, it just waits in the accept backlog.
         server = make_server(HOST, PORT, app, threaded=True)

@@ -10,7 +10,7 @@
                     <div class="text-center mb-4">
                         <img src="{{ url_for('static', filename='logo/logo.svg') }}" style="width: 128px;" alt="logo">
                     </div>
-                    <form method="POST" action="/login"><p>Please login to your account</p>
+                    <form method="POST" action="{{ url_for('auth.login') }}"><p>Please login to your account</p>
                         <div class="mb-4">
                             <input class="form-control" name="user" id="exampleInputEmail1" placeholder="Username">
                         </div>

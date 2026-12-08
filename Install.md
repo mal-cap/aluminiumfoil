@@ -89,6 +89,7 @@ This is usefull if you don't want to remember the `docker run` command and have 
 | `PUID` / `PGID` | UID and GID of the user running the app in the container, `1000:1000` by default. |
 | `USER_ADMIN_NAME` / `USER_ADMIN_PASSWORD` | Creates (or updates) an admin user at every startup. |
 | `USER_GUEST_NAME` / `USER_GUEST_PASSWORD` | Creates (or updates) a regular user with shop access at every startup. |
+| `OWNFOIL_URL_PREFIX` | Serve Ownfoil below a path, e.g. `/ownfoil`, behind a reverse proxy. See [Serving under a sub-path](#serving-under-a-sub-path). `URL_PREFIX` is read too, if `OWNFOIL_URL_PREFIX` is not set. |
 
 > [!TIP]
 > You can control the `UID` and `GID` of the user running the app in the container with the `PUID` and `PGID` environment variables. By default the user is created with `1000:1000`. If you want to have the same ownership for mounted directories, you need to set those variables with the UID and GID returned by the `id` command.
@@ -154,6 +155,36 @@ Exposing your shop to the internet is done with a reverse proxy in front of Ownf
 * Don't set a small request body limit, clients download multi-GB files through it.
 
 Once that is done, set the `Shop URL` in the `Settings` to the same hostname - see [Shop](./Usage.md#shop) for what it does and how to configure it.
+
+## Serving under a sub-path
+
+To share a hostname with other applications, Ownfoil can be served below a path such as `https://example.com/ownfoil/` instead of at the root of its own hostname. Set `OWNFOIL_URL_PREFIX=/ownfoil` and have the proxy forward that path to Ownfoil __as is__, without stripping it. For nginx:
+
+```nginx
+location /ownfoil/ {
+    proxy_pass http://127.0.0.1:8465;  # no path after the port: the prefix is passed through
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    # The Web UI's live updates use a WebSocket.
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $http_connection;
+    # Downloads are large and streamed.
+    client_max_body_size 0;
+    proxy_buffering off;
+}
+```
+
+With a prefix set, Ownfoil only answers below it: anything else, including `/` on its own port, returns a `404` that names the prefix. That is what you will see if the proxy strips the prefix before forwarding.
+
+Keep the `Shop URL` setting a bare hostname (`example.com`): the prefix is added for you wherever an address is shown or handed to a client. In the clients, use the address with the prefix:
+
+* Sphaira: `example.com/ownfoil` as the server address.
+* Tinfoil: `/ownfoil/` as the path (or `/ownfoil/base`, `/ownfoil/update`, ...).
+* CyberFoil: `/ownfoil` as the path.
+
+The setup page shows these addresses with the prefix already in place. LAN discovery still works, but the local address it gives the console cannot carry a path, so Sphaira connects through the remote address instead.
 
 # First run
 

@@ -51,6 +51,12 @@ pytestmark = pytest.mark.skipif(
     reason="no captures: record them with tests/capture/run_capture.py --client <client>")
 
 
+@pytest.fixture(params=["", "/ownfoil"], ids=["root", "prefixed"])
+def url_prefix(request):
+    """Each test runs with the app at the root, and again mounted below a URL prefix."""
+    return request.param
+
+
 # TODO: delete translate() and restore the exact encrypted lengths once tinfoil and
 # cyberfoil are re-recorded. Their captures predate /api/download: the listings they were
 # served, and the downloads they sent, address files as /api/get_game/<id>. The fixture seeds

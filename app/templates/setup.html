@@ -2,6 +2,9 @@
 
 {% block content %}
 {% set username = current_user.user if current_user.is_authenticated else 'Username' %}
+{# The path this server is mounted at behind a reverse proxy ('' at the root): every address
+   a client is told to use has to end in it. #}
+{% set base_path = request.script_root %}
 {% include 'nav.html' %}
 <div class="container mt-4">
     <h1 class="mb-4">Setup Guide</h1>
@@ -38,12 +41,12 @@
                 {% endif %}
             </ol>
             <p class="text-muted">
-                The server is saved with its local address{% if remote_host %} and its remote address <code>{{ remote_host }}</code>, so it keeps working away from home{% endif %}.
+                The server is saved with its local address{% if remote_host %} and its remote address <code>{{ remote_host }}{{ base_path }}</code>, so it keeps working away from home{% endif %}.
             </p>
             {% else %}
             <div class="alert alert-warning">
                 <i class="bi bi-broadcast"></i>
-                <strong>Discovery is disabled.</strong> Enable it in <a href="/admin/services" class="alert-link">Services</a>
+                <strong>Discovery is disabled.</strong> Enable it in <a href="{{ url_for('services_page') }}" class="alert-link">Services</a>
                 to let Sphaira find this server by itself, instead of typing its address on the console.
             </div>
             {% endif %}
@@ -63,13 +66,13 @@
                                 {% if local_address %}
                                 <tr>
                                     <td class="fw-bold">Local address:</td>
-                                    <td><code>{{ local_address }}:{{ local_port }}</code></td>
+                                    <td><code>{{ local_address }}:{{ local_port }}{{ base_path }}</code></td>
                                 </tr>
                                 {% endif %}
                                 {% if remote_host %}
                                 <tr>
                                     <td class="fw-bold">Remote address:</td>
-                                    <td><code>{{ remote_host }}</code></td>
+                                    <td><code>{{ remote_host }}{{ base_path }}</code></td>
                                 </tr>
                                 {% endif %}
                                 {% if admin_account_created %}
@@ -266,7 +269,7 @@
                                                                     </tr>
                                                                     <tr>
                                                                         <td class="fw-bold">Path:</td>
-                                                                        <td><code>/</code><span class="text-muted"> for <strong>all</strong> content, else one of </span><code>/base</code>, <code>/update</code>, <code>/dlc</code>, <code>/multi</code> <span class="text-muted"> to serve specific content.</span></td>
+                                                                        <td><code>{{ base_path }}/</code><span class="text-muted"> for <strong>all</strong> content, else one of </span><code>{{ base_path }}/base</code>, <code>{{ base_path }}/update</code>, <code>{{ base_path }}/dlc</code>, <code>{{ base_path }}/multi</code> <span class="text-muted"> to serve specific content.</span></td>
                                                                     </tr>
                                                                     {% if not shop_public %}
                                                                     <tr>
@@ -327,7 +330,7 @@
                                                                     </tr>
                                                                     <tr>
                                                                         <td class="fw-bold">URL:</td>
-                                                                        <td><code>http://{{ local_address }}</code></td>
+                                                                        <td><code>http://{{ local_address }}{{ base_path }}</code></td>
                                                                         <td><span class="text-muted">Add <code>/base</code>, <code>/update</code>, <code>/dlc</code>, <code>/multi</code> to serve specific content.</span></td>
                                                                     </tr>
                                                                     <tr>
@@ -404,6 +407,13 @@
                                                                         <td><code>{{ local_port }}</code></td>
                                                                         <td></td>
                                                                     </tr>
+                                                                    {% if base_path %}
+                                                                    <tr>
+                                                                        <td class="fw-bold">Path:</td>
+                                                                        <td><code>{{ base_path }}</code></td>
+                                                                        <td></td>
+                                                                    </tr>
+                                                                    {% endif %}
                                                                     {% if not shop_public %}
                                                                     <tr>
                                                                         <td class="fw-bold">Username:</td>
@@ -445,7 +455,7 @@
                                 {% if not remote_host %}
                                 <div class="alert alert-warning">
                                     <i class="bi bi-exclamation-triangle-fill"></i>
-                                    <strong>Remote host not configured.</strong> Please configure the remote host in the <a href="/admin/settings#shopHostInput" class="alert-link">Settings</a> page under the Shop section.
+                                    <strong>Remote host not configured.</strong> Please configure the remote host in the <a href="{{ url_for('settings_page') }}#shopHostInput" class="alert-link">Settings</a> page under the Shop section.
                                 </div>
                                 {% else %}
                                 
@@ -477,7 +487,7 @@
                                                                     </tr>
                                                                     <tr>
                                                                         <td class="fw-bold">Path:</td>
-                                                                        <td><code>/</code><span class="text-muted"> for <strong>all</strong> content, else one of </span><code>/base</code>, <code>/update</code>, <code>/dlc</code>, <code>/multi</code> <span class="text-muted"> to serve specific content.</span></td>
+                                                                        <td><code>{{ base_path }}/</code><span class="text-muted"> for <strong>all</strong> content, else one of </span><code>{{ base_path }}/base</code>, <code>{{ base_path }}/update</code>, <code>{{ base_path }}/dlc</code>, <code>{{ base_path }}/multi</code> <span class="text-muted"> to serve specific content.</span></td>
                                                                     </tr>
                                                                     {% if not shop_public %}
                                                                     <tr>
@@ -538,7 +548,7 @@
                                                                     </tr>
                                                                     <tr>
                                                                         <td class="fw-bold">URL:</td>
-                                                                        <td><code>https://{{ remote_host }}</code></td>
+                                                                        <td><code>https://{{ remote_host }}{{ base_path }}</code></td>
                                                                         <td><span class="text-muted">Append <code>/base</code>, <code>/update</code>, <code>/dlc</code>, <code>/multi</code> to serve specific content.</span></td>
                                                                     </tr>
                                                                     <tr>
@@ -615,6 +625,13 @@
                                                                         <td><code>443</code></td>
                                                                         <td></td>
                                                                     </tr>
+                                                                    {% if base_path %}
+                                                                    <tr>
+                                                                        <td class="fw-bold">Path:</td>
+                                                                        <td><code>{{ base_path }}</code></td>
+                                                                        <td></td>
+                                                                    </tr>
+                                                                    {% endif %}
                                                                     {% if not shop_public %}
                                                                     <tr>
                                                                         <td class="fw-bold">Username:</td>

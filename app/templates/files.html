@@ -2,7 +2,7 @@
 
 {# A setting the view depends on, as a link to its control on the Settings page. #}
 {% macro setting(control, label, value, tone='secondary') -%}
-<a class="files-setting" href="/admin/settings#{{ control }}" title="Open this setting">
+<a class="files-setting" href="{{ url_for('settings_page') }}#{{ control }}" title="Open this setting">
     <span class="files-setting-dot" data-tone="{{ tone }}"></span>{{ label }} <b>{{ value }}</b><i class="bi bi-gear"></i></a>
 {%- endmacro %}
 {% macro toggle(control, label, on) -%}
@@ -28,7 +28,7 @@
             <i class="bi bi-arrow-clockwise"></i>
         </button>
     </div>
-    <p class="text-secondary">Manage library files, actions run as <a href="/admin/tasks">tasks</a>.</p>
+    <p class="text-secondary">Manage library files, actions run as <a href="{{ url_for('tasks_page') }}">tasks</a>.</p>
 
     <nav class="files-tiles" id="filesTiles">
         {% for key, label in tiles %}
@@ -148,13 +148,13 @@
 
     async function gql(query, variables, post) {
         const r = post
-            ? await fetch('/api/graphql', {
+            ? await fetch(appUrl('/api/graphql'), {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
                 credentials: 'same-origin',
                 body: JSON.stringify({query: query, variables: variables || {}}),
             })
-            : await fetch('/api/graphql?' + new URLSearchParams(
+            : await fetch(appUrl('/api/graphql?') + new URLSearchParams(
                 {query: query, variables: JSON.stringify(variables || {})}), {
                 headers: {'Accept': 'application/json'},
                 credentials: 'same-origin',
@@ -239,7 +239,7 @@
                                el('i', {className: `bi ${apps && apps.length ? 'bi-controller' : 'bi-question-lg'}`}));
         const a = (apps || []).find(x => x.title && x.title.icon);
         if (!a) return placeholder;
-        const img = el('img', {className: `files-avatar ${size || ''}`, src: a.title.icon.url, alt: '', loading: 'lazy'});
+        const img = el('img', {className: `files-avatar ${size || ''}`, src: appUrl(a.title.icon.url), alt: '', loading: 'lazy'});
         img.addEventListener('error', () => img.replaceWith(placeholder));
         return img;
     }
@@ -917,7 +917,7 @@
     }
 
     function titleLink(titleId, content, className) {
-        return el('a', {href: `/title/${titleId}`, className: `files-title-link ${className || ''}`}, content);
+        return el('a', {href: appUrl(`/title/${titleId}`), className: `files-title-link ${className || ''}`}, content);
     }
 
     /** The file's path, its library root muted - known once the full details have loaded. */

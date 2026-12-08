@@ -1,5 +1,5 @@
 /**
- * Client for the multiplexed realtime WebSocket at /api/ws.
+ * Client for the multiplexed realtime WebSocket at /api/ws, below the app's base path.
  *
  * Generic: it owns the socket, the reconnect backoff and topic dispatch, and knows
  * nothing about what any topic carries.
@@ -53,7 +53,9 @@ class Realtime {
 
     _connect() {
         const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
-        const url = `${scheme}://${location.host}/api/ws?topics=${this.topics.join(',')}`;
+        // appUrl (js/paths.js) adds the prefix the app is mounted at behind a proxy.
+        const path = typeof appUrl === 'function' ? appUrl('/api/ws') : '/api/ws';
+        const url = `${scheme}://${location.host}${path}?topics=${this.topics.join(',')}`;
         try {
             this.ws = new WebSocket(url);
         } catch (e) {

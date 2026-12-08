@@ -25,6 +25,7 @@ import titledb
 import acquisition
 import os
 import secrets
+from url_prefix import address_with_prefix, configure_url_prefix, url_prefix_from_env
 from clients import CyberFoilClient, TinfoilClient, SphairaClient
 
 def init():
@@ -173,6 +174,9 @@ def create_app(db_uri=None):
     app.register_blueprint(auth_blueprint)
     acquisition.init_app(app)
 
+    # Behind a reverse proxy serving it at a sub-path, e.g. OWNFOIL_URL_PREFIX=/ownfoil.
+    configure_url_prefix(app, url_prefix_from_env())
+
     return app
 
 # Create app
@@ -266,8 +270,9 @@ def shop_handshake():
         'protocol_version': API_PROTOCOL_VERSION,
         'motd': settings['shop']['motd'],
         'public': settings['shop']['public'],
-        # No local address: only discovery, on the client's own network, gives one.
-        'remote': settings['shop']['host'],
+        # No local address: only discovery, on the client's own network, gives one. The
+        # client saves this one in place of what it was given, so it carries the mount point.
+        'remote': address_with_prefix(settings['shop']['host'], request.script_root),
         'features': {
             # Reached only past the shop access gate above, and downloads support Range.
             'shop': True,
@@ -303,7 +308,7 @@ def index(path=None):
 
     # Browser request - serve web UI
     elif path:
-        return redirect('/')
+        return redirect(url_for('index'))
 
     if not get_settings()['shop']['public']:
         return access_shop_auth()
@@ -330,7 +335,7 @@ def title_page(title_id):
 @app.route('/admin')
 @access_required('admin')
 def admin_page():
-    return redirect('/admin/settings')
+    return redirect(url_for('settings_page'))
 
 @app.route('/admin/settings')
 @access_required('admin')

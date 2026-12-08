@@ -36,6 +36,12 @@ ACCESS = [
 ]
 
 
+@pytest.fixture(params=["", "/ownfoil"], ids=["root", "prefixed"])
+def url_prefix(request):
+    """Each test runs with the app at the root, and again mounted below a URL prefix."""
+    return request.param
+
+
 def basic(user, password=None):
     credentials = f"{user}:{password or PASSWORDS[user]}".encode()
     return {"Authorization": "Basic " + base64.b64encode(credentials).decode()}

@@ -61,7 +61,7 @@
         if (variables && Object.keys(variables).length) {
             params.set('variables', JSON.stringify(variables));
         }
-        const r = await fetch('/api/graphql?' + params.toString(), {
+        const r = await fetch(appUrl('/api/graphql?') + params.toString(), {
             headers: {'Accept': 'application/json'},
             credentials: 'same-origin',
         });
@@ -107,7 +107,7 @@
     function headFragment(t) {
         const byline = [formatDate(t.releaseDate), t.publisher].filter(Boolean).map(esc);
         const icon = t.icon
-            ? `<img class="title-icon" src="${esc(t.icon.url)}" alt="">`
+            ? `<img class="title-icon" src="${esc(appUrl(t.icon.url))}" alt="">`
             : `<div class="title-icon title-icon--empty"><i class="bi bi-controller"></i></div>`;
         return `<div class="title-head">
             ${icon}
@@ -162,13 +162,13 @@
         if (!shots.length) return;
         shotIndex = (index + shots.length) % shots.length;
 
-        crossfade(shots[shotIndex].url);
+        crossfade(appUrl(shots[shotIndex].url));
         document.querySelectorAll('[data-dot]').forEach(dot => {
             dot.classList.toggle('is-current', Number(dot.dataset.dot) === shotIndex);
         });
         // Loading it into the viewer as we go doubles as the preload for opening it.
         const full = title.screenshotsFull || shots;
-        document.getElementById('shotImage').src = full[shotIndex].url;
+        document.getElementById('shotImage').src = appUrl(full[shotIndex].url);
         document.getElementById('shotCount').textContent = `${shotIndex + 1} / ${shots.length}`;
         document.querySelectorAll('.title-shot-nav, .title-slide-nav').forEach(button => {
             button.hidden = shots.length < 2;
@@ -367,14 +367,14 @@
                 <h1>Title not found</h1>
                 <p class="text-secondary">Nothing in the library or the catalogue carries the id
                     <span class="title-mono">${esc(TITLE_ID)}</span>.</p>
-                <a href="/" class="btn btn-primary">Back to the library</a>
+                <a href="{{ url_for('index') }}" class="btn btn-primary">Back to the library</a>
             </div>`;
             return;
         }
 
         document.title = `${SHOP_NAME} | ${title.name || title.titleId}`;
         if (title.banner) {
-            document.getElementById('titleBanner').style.backgroundImage = `url('${title.banner.url}')`;
+            document.getElementById('titleBanner').style.backgroundImage = `url('${appUrl(title.banner.url)}')`;
         } else {
             document.querySelector('.title-page').classList.add('title-page--nobanner');
         }

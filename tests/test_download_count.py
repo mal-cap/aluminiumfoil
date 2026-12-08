@@ -21,6 +21,12 @@ SPHAIRA_HEADERS = {"User-Agent": "Sphaira/1.0.6"}
 PROXIED = [{"X-Forwarded-For": "203.0.113.7"}, {"X-Forwarded-For": "203.0.113.8"}]
 
 
+@pytest.fixture(params=["", "/ownfoil"], ids=["root", "prefixed"])
+def url_prefix(request):
+    """Each test runs with the app at the root, and again mounted below a URL prefix."""
+    return request.param
+
+
 @pytest.fixture
 def shop(shop_app):
     """A public shop, so these tests are about counting and not about authentication."""

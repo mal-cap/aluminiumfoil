@@ -6,6 +6,7 @@ import threading
 
 from constants import APP_VERSION, DISCOVERY_MAGIC, DISCOVERY_PORT, DISCOVERY_REQUEST, HTTP_PORT
 from settings import get_server_uid, get_settings
+from url_prefix import address_with_prefix, mounted_prefix
 
 logger = logging.getLogger('main')
 
@@ -21,9 +22,10 @@ def discovery_payload():
         'uid': get_server_uid(),
         'name': shop['name'],
         'version': APP_VERSION,
-        # A port, not an address: the client knows the host the reply came from.
+        # A port, not an address: the client knows the host the reply came from. It can't
+        # carry the URL prefix, so a prefixed server is reached through `remote` instead.
         'port': HTTP_PORT,
-        'remote': shop['host'],
+        'remote': address_with_prefix(shop['host'], mounted_prefix()),
         'public': shop['public'],
     }
 
