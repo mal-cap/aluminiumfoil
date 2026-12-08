@@ -172,6 +172,7 @@ Exposing your shop to the internet is done with a reverse proxy in front of Ownf
 
 * Send the `X-Forwarded-Proto` header, and make sure it does __not__ serve the shop over plain `http` (or redirect it to `https`). Ownfoil only enforces host verification on secure requests, so a proxy that leaves `http` open means anyone who learns your URL can use your shop.
 * Don't set a small request body limit, clients download multi-GB files through it.
+* With the Gunicorn server (Docker, and `uv`/Python everywhere but Windows), forwarded headers such as `X-Forwarded-Proto` and `SCRIPT_NAME` are trusted only from the addresses in Gunicorn's `FORWARDED_ALLOW_IPS` environment variable, `127.0.0.1,::1` by default. If the proxy connects from another address (a separate container, say), set it to that address. On a machine shared with other users, anyone who can reach Ownfoil's port from those addresses can set these headers too.
 * When the proxy runs on the same machine, set `OWNFOIL_HOST=127.0.0.1` (and `OWNFOIL_PORT` if `8465` is taken) so Ownfoil only accepts connections from it, and point the proxy at that address. Otherwise the shop also answers directly on every interface, bypassing the proxy and its `https`. Clients on your local network then can't reach Ownfoil directly either, so turn [discovery](./Usage.md#discovery) off, as the port it reports would not answer them. See [Listen address](#listen-address).
 
 Once that is done, set the `Shop URL` in the `Settings` to the same hostname - see [Shop](./Usage.md#shop) for what it does and how to configure it.
@@ -204,6 +205,9 @@ Keep the `Shop URL` setting a bare hostname (`example.com`): the prefix is added
 * Sphaira: `example.com/ownfoil` as the server address.
 * Tinfoil: `/ownfoil/` as the path (or `/ownfoil/base`, `/ownfoil/update`, ...).
 * CyberFoil: `/ownfoil` as the path.
+
+> [!WARNING]
+> A sub-path is not a security boundary. Every application on the hostname shares one browser origin, so a script on any of them (one with a cross-site scripting bug, say) can read Ownfoil's pages and call its API with your session. If you can, give Ownfoil a hostname of its own, such as `ownfoil.example.com`, instead.
 
 The setup page shows these addresses with the prefix already in place. LAN discovery still works, but the local address it gives the console cannot carry a path, so Sphaira connects through the remote address instead.
 
