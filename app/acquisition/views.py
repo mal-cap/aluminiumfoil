@@ -1,4 +1,4 @@
-"""The Requests page and the JSON it is built on.
+"""The Requests page, the acquisition settings page, and the JSON they are built on.
 
 Every URL here is built with url_for in the templates, so the app keeps working under
 a URL prefix. State-changing endpoints take JSON only (or DELETE), which a cross-site
@@ -9,7 +9,10 @@ from flask import Blueprint, jsonify, render_template, request
 from auth import access_required, admin_account_created, resolve_shop_caller
 from settings import get_settings
 
+from .api import API_PREFIX
+from .apikeys import api_key_status, generate_api_key, revoke_api_key
 from .ids import InvalidAppId, base_id, normalize_app_id
+from .settings import set_acquisition_settings
 from .title_requests import (
     RequestError, all_requests, create_request, delete_request, deny_request,
     describe_requests, title_overview,
@@ -59,6 +62,14 @@ def requests_page():
     if not get_settings()['shop']['public']:
         return _requests_page_auth()
     return _requests_page()
+
+
+@views_blueprint.route('/admin/acquisition')
+@access_required('admin')
+def acquisition_settings_page():
+    return render_template('acquisition/settings.html', title='Acquisition',
+                           api_prefix=API_PREFIX,
+                           admin_account_created=admin_account_created())
 
 
 # --- Requests ---
@@ -143,3 +154,41 @@ def title_requests_api(title_id):
     overview = title_overview(base, _wanted_items(), user, is_admin)
     overview['can_request'] = user is not None or not admin_account_created()
     return jsonify(overview)
+
+
+# --- Settings ---
+
+@views_blueprint.post('/api/settings/acquisition')
+@access_required('admin')
+def set_acquisition_settings_api():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'success': False, 'errors': [
+            {'path': 'acquisition', 'error': 'Expected a JSON body.'}]})
+    if 'auto_want_updates' in data and not isinstance(data['auto_want_updates'], bool):
+        return jsonify({'success': False, 'errors': [
+            {'path': 'acquisition/auto_want_updates', 'error': 'Must be true or false.'}]})
+    set_acquisition_settings(data)
+    return jsonify({'success': True, 'errors': []})
+
+
+@views_blueprint.get('/api/settings/acquisition/api_key')
+@access_required('admin')
+def api_key_status_api():
+    return jsonify(api_key_status())
+
+
+@views_blueprint.post('/api/settings/acquisition/api_key')
+@access_required('admin')
+def generate_api_key_api():
+    if not request.is_json:
+        return _json_error(415, 'Expected a JSON body.')
+    key = generate_api_key()
+    return jsonify({'success': True, 'key': key, **api_key_status()})
+
+
+@views_blueprint.delete('/api/settings/acquisition/api_key')
+@access_required('admin')
+def revoke_api_key_api():
+    revoke_api_key()
+    return jsonify({'success': True, **api_key_status()})

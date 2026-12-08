@@ -1,0 +1,134 @@
+{% extends "settings_layout.html" %}
+{% block panel %}
+<div class="settings-container container mt-3">
+
+    <h2 class="pb-2">Acquisition API</h2>
+    <p>A downloader polls <code id="apiBase">{{ url_for('acquisition_api.handshake', _external=True) }}</code>
+        for what the library wants, and tells it when files land in a library path. It
+        authenticates with the key below, sent as the <code>X-Api-Key</code> header.
+        This server never downloads anything itself.</p>
+
+    <div class="mb-3">
+        <div id="apiKeyStatus" class="mb-2 text-secondary">Loading…</div>
+        <div id="apiKeyShown" class="alert alert-success d-none" role="alert">
+            <p class="mb-2">The new key. Copy it now: it is stored hashed and cannot be
+                shown again.</p>
+            <div class="input-group">
+                <input type="text" id="apiKeyValue" class="form-control font-monospace" readonly>
+                <button type="button" class="btn btn-outline-secondary" id="copyApiKeyBtn">
+                    <i class="bi bi-clipboard"></i> Copy</button>
+            </div>
+            <p class="mt-2 mb-0 small">Try it:
+                <code id="curlExample"></code></p>
+        </div>
+        <button type="button" class="btn btn-primary" id="generateApiKeyBtn">Generate key</button>
+        <button type="button" class="btn btn-outline-danger d-none" id="revokeApiKeyBtn">Revoke</button>
+    </div>
+
+    <h2 class="pb-2 mt-4">Wanted content</h2>
+    <p>Requests are always wanted. Beyond them:</p>
+    <div class="mb-3 form-check">
+        <input type="checkbox" class="form-check-input" id="autoWantUpdatesCheck"
+               aria-describedby="autoWantUpdatesHelp">
+        <label class="form-check-label" for="autoWantUpdatesCheck">Want the latest update of
+            installed games</label>
+        <div id="autoWantUpdatesHelp" class="form-text">When a console connects with Sphaira,
+            the games installed on it are recorded. The newest update TitleDB knows for each
+            of them is wanted while the library lacks it. Missing DLC is never wanted
+            automatically: the title page offers it with a request button instead.</div>
+    </div>
+    <div class="mb-3">
+        <button type="button" class="btn btn-primary" id="submitAcquisitionBtn">Submit</button>
+        <span id="acquisitionFeedback" class="ms-2"></span>
+    </div>
+</div>
+{% endblock %}
+
+{% block panel_scripts %}
+<script>
+    const SETTINGS_URL = {{ url_for('get_settings_api')|tojson }};
+    const ACQUISITION_URL = {{ url_for('acquisition.set_acquisition_settings_api')|tojson }};
+    const API_KEY_URL = {{ url_for('acquisition.api_key_status_api')|tojson }};
+    const WANTED_URL = {{ url_for('acquisition_api.wanted', _external=True)|tojson }};
+
+    async function call(url, options = {}) {
+        const response = await fetch(url, {credentials: 'same-origin',
+            headers: {'Accept': 'application/json', 'Content-Type': 'application/json'},
+            ...options});
+        const body = await response.json();
+        if (!response.ok) throw new Error((body && body.error) || `HTTP ${response.status}`);
+        return body;
+    }
+
+    function showKeyStatus(status) {
+        const el = document.getElementById('apiKeyStatus');
+        if (status && status.configured) {
+            el.textContent = `A key ending in …${status.hint} is set (created ${status.created_at}).`;
+        } else {
+            el.textContent = 'No key yet: generate one to let a downloader in.';
+        }
+        document.getElementById('generateApiKeyBtn').textContent =
+            status && status.configured ? 'Rotate key' : 'Generate key';
+        document.getElementById('revokeApiKeyBtn').classList.toggle(
+            'd-none', !(status && status.configured));
+    }
+
+    async function generateKey() {
+        const configured = !document.getElementById('revokeApiKeyBtn').classList.contains('d-none');
+        if (configured && !confirm('Replace the current key? Downloaders using it stop working.')) return;
+        try {
+            const body = await call(API_KEY_URL, {method: 'POST', body: '{}'});
+            document.getElementById('apiKeyValue').value = body.key;
+            document.getElementById('curlExample').textContent =
+                `curl -H 'X-Api-Key: ${body.key}' ${WANTED_URL}`;
+            document.getElementById('apiKeyShown').classList.remove('d-none');
+            showKeyStatus(body);
+        } catch (e) {
+            alert(e.message);
+        }
+    }
+
+    async function revokeKey() {
+        if (!confirm('Revoke the key? Downloaders using it stop working.')) return;
+        try {
+            showKeyStatus(await call(API_KEY_URL, {method: 'DELETE'}));
+            document.getElementById('apiKeyShown').classList.add('d-none');
+        } catch (e) {
+            alert(e.message);
+        }
+    }
+
+    async function submitAcquisition() {
+        const feedback = document.getElementById('acquisitionFeedback');
+        try {
+            const body = await call(ACQUISITION_URL, {method: 'POST', body: JSON.stringify({
+                auto_want_updates: document.getElementById('autoWantUpdatesCheck').checked,
+            })});
+            feedback.className = 'ms-2 ' + (body.success ? 'text-success' : 'text-danger');
+            feedback.textContent = body.success ? 'Saved.'
+                : (body.errors || []).map(e => e.error).join(' ');
+        } catch (e) {
+            feedback.className = 'ms-2 text-danger';
+            feedback.textContent = e.message;
+        }
+    }
+
+    document.getElementById('generateApiKeyBtn').addEventListener('click', generateKey);
+    document.getElementById('revokeApiKeyBtn').addEventListener('click', revokeKey);
+    document.getElementById('submitAcquisitionBtn').addEventListener('click', submitAcquisition);
+    document.getElementById('copyApiKeyBtn').addEventListener('click', () => {
+        const input = document.getElementById('apiKeyValue');
+        input.select();
+        if (navigator.clipboard) navigator.clipboard.writeText(input.value);
+    });
+
+    call(API_KEY_URL).then(showKeyStatus).catch(e => {
+        document.getElementById('apiKeyStatus').textContent = `Could not load: ${e.message}`;
+    });
+    call(SETTINGS_URL).then(settings => {
+        const acquisition = (settings && settings.acquisition) || {};
+        document.getElementById('autoWantUpdatesCheck').checked =
+            acquisition.auto_want_updates !== false;
+    }).catch(console.error);
+</script>
+{% endblock %}

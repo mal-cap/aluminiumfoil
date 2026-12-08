@@ -17,6 +17,11 @@
                     </a>
                 </li>
                 <li class="nav-item">
+                    <a class="nav-link{% if request.endpoint == 'acquisition.acquisition_settings_page' %} active{% endif %}" href="{{ url_for('acquisition.acquisition_settings_page') }}">
+                        Acquisition
+                    </a>
+                </li>
+                <li class="nav-item">
                     <a class="nav-link{% if request.path.startswith('/admin/files') %} active{% endif %}" href="/admin/files">
                         Files
                     </a>
