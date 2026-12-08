@@ -273,3 +273,13 @@ def test_the_requests_topic_moves_when_requests_do(shop):
     with shop.app.app_context():
         [(kind, data)] = events.requests_poll()
     assert kind == 'update' and data['revision'] != snapshot['revision']
+
+
+def test_the_title_page_loads_the_request_decorations(shop_app):
+    login(shop_app, 'shopper')
+    page = shop_app.client.get(f'/title/{GAME}',
+                               environ_overrides={'SCRIPT_NAME': '/foil'}).get_data(as_text=True)
+    assert '/foil/static/js/title_requests.js' in page
+    assert f'data-overview-url="/foil/api/requests/title/{GAME}"' in page
+    assert 'data-create-url="/foil/api/requests"' in page
+    assert 'TitleRequests.decorate(' in page

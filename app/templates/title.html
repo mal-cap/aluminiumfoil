@@ -16,6 +16,9 @@
 </div>
 
 <script src="{{ url_for('static', filename='js/format.js') }}"></script>
+<script src="{{ url_for('static', filename='js/title_requests.js') }}"
+        data-overview-url="{{ url_for('acquisition.title_requests_api', title_id=title_id) }}"
+        data-create-url="{{ url_for('acquisition.create_request_api') }}"></script>
 <script>
     // The whole page is one GraphQL call: the title's metadata, and every app ownfoil
     // knows for it - owned or missing, since add_missing_apps_for_title expands the
@@ -287,9 +290,11 @@
     /** `displayVersion` is the string the game shows about itself, read out of an owned
      *  file's Control NCA - so a missing version has none, and no DLC ever does. An
      *  empty cell is the honest answer rather than a dash. */
-    function contentRow({name, version, released, owned, files}) {
+    function contentRow({name, version, released, owned, files, appId, appVersion}) {
         const size = (files || []).reduce((sum, f) => sum + Number(f.size || 0), 0);
-        return `<div class="title-row">
+        const data = appId ? ` data-app-id="${esc(appId)}" data-owned="${!!owned}"`
+            + (appVersion !== undefined ? ` data-app-version="${esc(appVersion)}"` : '') : '';
+        return `<div class="title-row"${data}>
             <span class="title-col--name">${name}</span>
             <span class="title-col--version">${esc(version || '')}</span>
             <span class="title-col--released">${formatDate(released)}</span>
@@ -332,10 +337,12 @@
         const updateRows = updates.map(version => contentRow({
             name: `v${version.appVersion}`, version: version.displayVersion,
             released: version.releaseDate, owned: version.owned, files: version.files,
+            appId: version.appId, appVersion: version.appVersion,
         })).join('');
         const dlcRows = dlc.map(group => contentRow({
             name: esc(group.name || group.appId), version: group.displayVersion,
             released: group.releaseDate, owned: group.owned, files: group.files,
+            appId: group.appId,
         })).join('');
 
         return `<section class="title-content">
@@ -343,7 +350,7 @@
             ${base ? contentRow({
                 name: 'Base Game', version: base.displayVersion,
                 released: base.releaseDate || t.releaseDate,
-                owned: base.owned, files: base.files,
+                owned: base.owned, files: base.files, appId: base.appId,
             }) : ''}
             <div class="accordion accordion-flush">
                 ${contentGroup('contentUpdates', 'Updates', updates.length, updateRows)}
@@ -381,6 +388,7 @@
         showShot(0);
         startSlideshow();
         fitDescription();
+        TitleRequests.decorate(body.querySelector('.title-content'));
     }
 
     async function loadTitle() {
