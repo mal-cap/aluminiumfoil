@@ -6,16 +6,23 @@ credential with a JSON 401 - never a login redirect, never a 200 with an error i
 
 Unlike the rest of the app this stays locked while no admin account exists: a downloader
 is configured with a key, and a fresh install has no reason to serve one anonymously.
+
+Basic auth answers a wrong password and an unknown user alike. Failed attempts are not
+rate limited: the app has no failure counter to reuse, and behind a reverse proxy the
+client address is only what X-Forwarded-For claims. Prefer the key, and limit at the
+proxy if the API is reachable from the internet.
 """
 import logging
+import secrets
 
 from flask import Blueprint, Response, jsonify, request
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from auth import basic_auth
 from constants import APP_VERSION
 from settings import get_library_paths
 
-from . import API_VERSION, SERVICE_NAME
+from . import API_VERSION, service_name
 from .apikeys import verify_api_key
 from .imports import MAX_PATHS, queue_imported
 from .wanted import TitleDBUnavailable, current_wanted
@@ -39,6 +46,16 @@ def _error(status, message):
     return response
 
 
+_dummy_hash = []
+
+
+def _spend_a_password_check(password):
+    """Verify against a throwaway hash: an unknown user costs what a wrong password does."""
+    if not _dummy_hash:
+        _dummy_hash.append(generate_password_hash(secrets.token_hex(16), method='scrypt'))
+    check_password_hash(_dummy_hash[0], password or '')
+
+
 @api_blueprint.before_request
 def _authenticate():
     key = request.headers.get('X-Api-Key')
@@ -49,7 +66,11 @@ def _authenticate():
     if request.authorization is not None:
         success, error, user = basic_auth(request)
         if not success:
-            return _error(401, error)
+            if user is None:
+                _spend_a_password_check(request.authorization.password)
+            # One answer for an unknown user and a wrong password, so neither the
+            # message nor the time taken says which user names exist.
+            return _error(401, 'Invalid username or password.')
         if not user.has_admin_access():
             return _error(403, f'User {user.user} is not an admin.')
         return None
@@ -58,7 +79,7 @@ def _authenticate():
 
 @api_blueprint.get('/')
 def handshake():
-    return jsonify({'service': SERVICE_NAME, 'api_version': API_VERSION,
+    return jsonify({'service': service_name(), 'api_version': API_VERSION,
                     'app_version': APP_VERSION, 'features': FEATURES})
 
 

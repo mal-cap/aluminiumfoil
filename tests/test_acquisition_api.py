@@ -344,3 +344,61 @@ def test_the_shop_catch_all_does_not_swallow_the_api(shop_app):
     for path in ('', '/', '/wanted', '/nope'):
         response = shop_app.client.get(BASE + path)
         assert response.status_code == 401 and response.is_json, path
+
+
+# --- Basic auth reveals nothing about user names (review L9) ---
+
+def test_an_unknown_user_and_a_wrong_password_look_the_same(shop):
+    unknown = get(shop, '/wanted', basic('nobody'))
+    wrong = get(shop, '/wanted', basic('admin', 'wrong-pass1'))
+    assert unknown.status_code == wrong.status_code == 401
+    assert unknown.get_json() == wrong.get_json() == {'error': 'Invalid username or password.'}
+    assert 'nobody' not in unknown.get_data(as_text=True)
+
+
+# --- Key rotation (review L10) ---
+
+def test_rotating_leaves_exactly_one_key(shop):
+    with shop.app.app_context():
+        # A leftover second row, as two racing rotations could leave before.
+        from acquisition.models import ApiKey
+        db.session.add(ApiKey(id=7, key_hash='0' * 64, hint='0000'))
+        db.session.commit()
+        keys = [generate_api_key() for _ in range(3)]
+        rows = db.session.execute(db.text('SELECT id, hint FROM api_key')).all()
+    assert [tuple(r) for r in rows] == [(1, keys[-1][-4:])]
+    assert get(shop, '/', {'X-Api-Key': keys[-1]}).status_code == 200
+    assert get(shop, '/', {'X-Api-Key': keys[0]}).status_code == 401
+
+
+# --- The service name (upstream fit) ---
+
+def test_the_service_name_can_be_overridden(shop, monkeypatch):
+    assert get(shop, '/').get_json()['service'] == 'aluminiumfoil'
+    monkeypatch.setenv('OWNFOIL_ACQUISITION_SERVICE_NAME', 'ownfoil')
+    assert get(shop, '/').get_json()['service'] == 'ownfoil'
+
+
+# --- Body size (review M2) ---
+
+def test_an_oversized_hint_is_refused(shop):
+    body = json.dumps({'paths': ['x' * (2 * 1024 * 1024)]})
+    response = shop.client.post(BASE + '/imported', data=body, content_type='application/json',
+                                headers=shop.auth)
+    assert response.status_code == 413
+
+
+def test_an_oversized_graphql_body_is_refused(shop):
+    query = '{ apps(owned: true) { total } }'
+    body = json.dumps({'query': query, 'variables': {'pad': 'x' * (3 * 1024 * 1024)}})
+    response = shop.client.post('/api/graphql', data=body, content_type='application/json',
+                                headers=basic('player'))
+    assert response.status_code == 413
+
+
+def test_other_routes_keep_no_body_limit(shop):
+    """Only the JSON routes this package reads are capped; uploads elsewhere are not."""
+    from flask import request as flask_request
+    with shop.app.test_request_context('/api/upload', method='POST'):
+        shop.app.preprocess_request()
+        assert flask_request.max_content_length is None
