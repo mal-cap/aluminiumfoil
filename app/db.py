@@ -815,3 +815,7 @@ def reset_files_metadata_extracted():
     """Reset the extraction flag on all files so their metadata is read again."""
     Files.query.update({Files.metadata_extracted: False})
     db.session.commit()
+
+
+# Defined in their own module, imported here so create_all and Alembic see them.
+from acquisition.models import ApiKey, ConsoleInventory, TitleRequest  # noqa: E402,F401
