@@ -256,3 +256,47 @@ def test_a_missing_titledb_means_unknown(shop, monkeypatch):
         monkeypatch.setattr(wanted_mod, 'titledb_imported_at', lambda: None)
         with pytest.raises(TitleDBUnavailable):
             current_wanted()
+
+
+# --- The fingerprint sees every ownership change (review L2) ---
+
+UPDATES = ['0100000000030800', '0100000000040800', '0100000000050800', '0100000000060800']
+
+
+def test_the_fingerprint_sees_an_ownership_swap_with_equal_id_sums(shop):
+    """Owning rows {1, 4} instead of {2, 3}: same count, same SUM(owned * id)."""
+    from db import Apps
+    for app_id in UPDATES:
+        own(shop.app, app_id, version=V2, owned=False)
+    with shop.app.app_context():
+        rows = sorted(Apps.query.all(), key=lambda r: r.id)
+        rows[0].owned = rows[3].owned = True
+        db.session.commit()
+        before = wanted_mod.state_fingerprint()
+        rows[0].owned = rows[3].owned = False
+        rows[1].owned = rows[2].owned = True
+        db.session.commit()
+        after = wanted_mod.state_fingerprint()
+    assert before != after
+
+
+def test_the_fingerprint_sees_a_reused_app_row_id(shop):
+    """apps is not AUTOINCREMENT: a deleted row's id comes back for different content."""
+    from db import Apps
+    own(shop.app, UPDATES[0], version=V1)
+    with shop.app.app_context():
+        before = wanted_mod.state_fingerprint()
+        row = Apps.query.one()
+        row_id, title_id = row.id, row.title_id
+        db.session.delete(row)
+        db.session.commit()
+        db.session.add(Apps(id=row_id, title_id=title_id, app_id=UPDATES[0],
+                            app_version=str(V2), app_type=row.app_type, owned=True))
+        db.session.commit()
+        assert wanted_mod.state_fingerprint() != before
+
+
+def test_the_fingerprint_is_stable_when_nothing_changes(shop):
+    own(shop.app, UPDATES[0], version=V1)
+    with shop.app.app_context():
+        assert wanted_mod.state_fingerprint() == wanted_mod.state_fingerprint()

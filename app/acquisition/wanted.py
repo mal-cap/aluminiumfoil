@@ -262,25 +262,39 @@ def build_wanted():
 # --- Caching ---
 
 # Every input of build_wanted, summarised. Request and inventory ids are AUTOINCREMENT,
-# so a delete-and-insert still moves MAX(id); `owned * id` catches one app gaining
-# ownership while another loses it.
+# so a delete-and-insert still moves MAX(id). `apps` is not, and its ids are reused, so
+# what is owned there is hashed whole in `_owned_digest` instead.
 _FINGERPRINT_SQL = """
 SELECT * FROM
   (SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(MAX(updated_at), ''),
           COALESCE(SUM(CASE WHEN status = 'open' THEN id ELSE 0 END), 0)
      FROM title_request),
   (SELECT COUNT(*), COALESCE(MAX(id), 0) FROM console_inventory),
-  (SELECT COUNT(*), COALESCE(SUM(owned), 0), COALESCE(MAX(id), 0),
-          COALESCE(SUM(CASE WHEN owned THEN id ELSE 0 END), 0)
-     FROM apps),
+  (SELECT COUNT(*), COALESCE(SUM(owned), 0), COALESCE(MAX(id), 0) FROM apps),
   (SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(admin_access), 0) FROM "user")
 """
+
+
+def _owned_digest():
+    """A hash of every owned (app id, version): exactly what the library side feeds in.
+
+    An aggregate such as SUM(owned * id) collides (owning rows {1, 4} instead of {2, 3}),
+    and so would anything else short of the rows themselves. One scan of `apps` in
+    primary-key order, which stays cheap next to build_wanted.
+    """
+    digest = hashlib.md5()
+    rows = db.session.execute(text(
+        "SELECT app_id, app_version FROM apps WHERE owned = 1 ORDER BY id"))
+    for app_id, version in rows:
+        digest.update(f'{app_id}:{version};'.encode())
+    return digest.hexdigest()
 
 
 def state_fingerprint(include_titledb=True):
     """A digest that changes whenever anything the wanted list depends on does."""
     row = db.session.execute(text(_FINGERPRINT_SQL)).first()
     parts = [str(value) for value in row]
+    parts.append(_owned_digest())
     parts.append(str(auto_want_updates()))
     if include_titledb:
         parts.append(titledb_imported_at() or '')
