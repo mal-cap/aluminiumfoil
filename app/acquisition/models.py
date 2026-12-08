@@ -3,9 +3,10 @@
 Keyed on 16-hex content ids rather than on `titles`/`apps` rows: those only exist for
 titles the library owns, and the point of a request is that it may not.
 
-The migration `af01a2b3c4d5_add_requests_and_inventory` creates exactly these, and has
-to keep doing so: a fresh install builds the schema with create_all, an existing one
-with the migration, and both must end up identical.
+The migrations `af01a2b3c4d5_add_requests_and_inventory` and
+`af02b3c4d5e6_unique_console_inventory` create exactly these, and have to keep doing
+so: a fresh install builds the schema with create_all, an existing one with the
+migrations, and both must end up identical.
 """
 import datetime
 
@@ -52,6 +53,9 @@ class ConsoleInventory(db.Model):
     Replaced wholesale per (user, kind) whenever the console sends that list again.
     `first_seen_at` survives the replacement for ids still present, which is what keeps
     a wanted item's `since` stable from one connect to the next.
+
+    An id is recorded once per (user, kind). SQLite treats NULLs as distinct, so the
+    no-user inventory (auth off) has a partial unique index of its own.
     """
     __tablename__ = 'console_inventory'
 
@@ -67,6 +71,10 @@ class ConsoleInventory(db.Model):
 
     __table_args__ = (
         db.Index('ix_console_inventory_user_kind', 'user_id', 'kind'),
+        db.Index('uq_console_inventory_user_kind_app', 'user_id', 'kind', 'app_id',
+                 unique=True),
+        db.Index('uq_console_inventory_anonymous_kind_app', 'kind', 'app_id', unique=True,
+                 sqlite_where=db.text('user_id IS NULL')),
         {'sqlite_autoincrement': True},
     )
 

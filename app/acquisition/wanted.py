@@ -183,6 +183,29 @@ def owned_versions_for(app_ids):
     return owned
 
 
+def known_app_ids(app_ids):
+    """Those of these ids titledb knows: as a title, a content meta, or a game with versions.
+
+    Raises TitleDBUnavailable while titledb is missing, so a caller cannot mistake "no
+    titledb" for "no such game".
+    """
+    if titledb_imported_at() is None:
+        raise TitleDBUnavailable()
+    known = set()
+    for chunk in _chunks({a.upper() for a in app_ids}):
+        clause, params = _in_clause('id', chunk)
+        known.update(r[0] for r in db.session.execute(text(
+            f"SELECT id FROM titledb.titles WHERE {clause}"), params))
+        clause, params = _in_clause('title_id', chunk)
+        known.update(r[0] for r in db.session.execute(text(
+            f"SELECT DISTINCT title_id FROM titledb.versions WHERE {clause}"), params))
+        # cnmts keeps titledb's lowercase ids.
+        clause, params = _in_clause('app_id', [a.lower() for a in chunk])
+        known.update(r[0].upper() for r in db.session.execute(text(
+            f"SELECT DISTINCT app_id FROM titledb.cnmts WHERE {clause}"), params))
+    return known
+
+
 def catalog_for(base_ids, named_ids):
     """Latest update per base id and names for the given ids, from titledb."""
     catalog = Catalog()
@@ -208,8 +231,13 @@ def load_open_requests():
 
 
 def load_installed_titles():
-    rows = (ConsoleInventory.query.filter_by(kind=KIND_BASE)
-            .order_by(ConsoleInventory.id).all())
+    query = ConsoleInventory.query.filter_by(kind=KIND_BASE)
+    from auth import admin_account_created
+    if admin_account_created():
+        # Recorded while auth was off, or before anonymous reports were refused: once
+        # there are accounts, only a known user's console counts.
+        query = query.filter(ConsoleInventory.user_id.isnot(None))
+    rows = query.order_by(ConsoleInventory.id).all()
     return [InstalledTitle(r.user.user if r.user else None, r.app_id, r.first_seen_at)
             for r in rows]
 
@@ -245,7 +273,7 @@ SELECT * FROM
   (SELECT COUNT(*), COALESCE(SUM(owned), 0), COALESCE(MAX(id), 0),
           COALESCE(SUM(CASE WHEN owned THEN id ELSE 0 END), 0)
      FROM apps),
-  (SELECT COUNT(*), COALESCE(MAX(id), 0) FROM "user")
+  (SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(admin_access), 0) FROM "user")
 """
 
 
