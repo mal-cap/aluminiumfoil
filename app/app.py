@@ -22,6 +22,7 @@ import tasks as tasks_mod
 import discovery
 import realtime
 import titledb
+import acquisition
 import os
 import secrets
 from clients import CyberFoilClient, TinfoilClient, SphairaClient
@@ -170,6 +171,7 @@ def create_app(db_uri=None):
     login_manager.init_app(app)
 
     app.register_blueprint(auth_blueprint)
+    acquisition.init_app(app)
 
     return app
 

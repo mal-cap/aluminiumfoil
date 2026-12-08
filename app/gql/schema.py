@@ -6,6 +6,8 @@ from strawberry.extensions import ParserCache, QueryDepthLimiter, ValidationCach
 from strawberry.types import Info
 from typing_extensions import Annotated
 
+from acquisition.inventory import note_apps_query
+
 from .docs import arg as _arg, described, described_field
 from .filters import AppFilter, AppType, FileFilter, OrderBy, TitleFilter
 from .mutations import Mutation
@@ -122,6 +124,7 @@ class Query:
         `complete` are title-level notions: `upToDate` asks the title's flag for BASE
         apps and "is the highest known version owned" for the others, while `complete`
         only ever matches BASE apps."""
+        note_apps_query(info.context, owned, app_type, filter)
         return resolve_apps(
             owned=owned, app_type=app_type, filter=filter,
             up_to_date=up_to_date, complete=complete,

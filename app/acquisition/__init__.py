@@ -15,3 +15,12 @@ nothing about how to get it: this package never downloads. It keeps three things
 SERVICE_NAME = 'aluminiumfoil'
 API_VERSION = 1
 
+
+
+def init_app(app):
+    """Register the acquisition task on an app.
+
+    Imported here rather than at module level: `db` imports the models from this
+    package, and the task module imports `tasks`, which imports `db`.
+    """
+    from . import tasks  # noqa: F401 - registers record_inventory
