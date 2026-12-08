@@ -106,6 +106,9 @@ DEFAULT_SETTINGS = {
     "scheduler": {
         "titledb_update_interval": "12h",
     },
+    "acquisition": {
+        "auto_want_updates": True,
+    },
     "worker": {
         "count": 2,
         "group_limits": {
