@@ -60,18 +60,20 @@ def test_an_update_request_wants_at_least_its_version():
     assert item['content_name'] is None
 
 
-def test_ownership_at_the_requested_version_satisfies_an_update_request():
+def test_an_update_request_chases_the_newest_update():
+    # Asked for at V1, but titledb now knows V2: owning V1 is no longer enough.
     requests = [req(1, GAME_UPDATE, 'update', V1)]
-    assert compute_wanted(requests, [], {GAME_UPDATE: V1}, CATALOG) == []
+    [item] = compute_wanted(requests, [], {GAME_UPDATE: V1}, CATALOG)
+    assert item['min_version'] == V2
+    assert [s['request_id'] for s in item['sources']] == [1]
     assert compute_wanted(requests, [], {GAME_UPDATE: V2}, CATALOG) == []
 
 
-def test_a_newer_update_can_be_requested_again():
+def test_requests_for_older_and_newer_updates_merge_into_one_item():
     requests = [req(1, GAME_UPDATE, 'update', V1), req(2, GAME_UPDATE, 'update', V2, at=T1)]
     [item] = compute_wanted(requests, [], {GAME_UPDATE: V1}, CATALOG)
     assert item['min_version'] == V2
-    assert item['since'] == '2026-12-08T05:00:00Z'
-    assert [s['request_id'] for s in item['sources']] == [2]
+    assert [s['request_id'] for s in item['sources']] == [1, 2]
 
 
 def test_an_installed_game_wants_its_newest_update():
@@ -132,6 +134,14 @@ def test_items_are_ordered_by_app_id():
 ])
 def test_request_satisfied(kind, min_version, owned, satisfied):
     assert request_satisfied(kind, min_version, owned) is satisfied
+
+
+@pytest.mark.parametrize('min_version, owned, latest, satisfied', [
+    (V1, V1, V2, False), (V1, V2, V2, True), (V2, V2, V1, True), (V1, V1, None, True),
+])
+def test_an_update_request_needs_the_newer_of_its_version_and_the_latest(
+        min_version, owned, latest, satisfied):
+    assert request_satisfied('update', min_version, owned, latest) is satisfied
 
 
 # --- Fed from the database ---

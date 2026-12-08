@@ -80,14 +80,17 @@ def test_asking_twice_returns_the_same_request(shop):
     assert create(shop, GAME_DLC_A, user='other').status_code == 201
 
 
-def test_a_newer_update_can_be_requested_once_the_old_one_is_owned(shop):
+def test_an_update_request_stays_open_until_the_newest_update_is_owned(shop):
     first = create(shop, GAME_UPDATE, min_version=V1).get_json()['request']
     own(shop.app, GAME_UPDATE, V1)
-    second = create(shop, GAME_UPDATE)
-    assert second.status_code == 201
-    assert second.get_json()['request']['min_version'] == V2
-    states = {r['id']: r['state'] for r in listing(shop)['requests']}
-    assert states == {first['id']: 'owned', second.get_json()['request']['id']: 'wanted'}
+    # Titledb knows V2, so owning V1 does not answer the request.
+    assert {r['id']: r['state'] for r in listing(shop)['requests']} == {first['id']: 'wanted'}
+    again = create(shop, GAME_UPDATE)
+    assert again.status_code == 200
+    assert again.get_json()['request']['id'] == first['id']
+    assert again.get_json()['request']['min_version'] == V2
+    own(shop.app, GAME_UPDATE, V2)
+    assert {r['id']: r['state'] for r in listing(shop)['requests']} == {first['id']: 'owned'}
 
 
 def test_what_the_library_has_cannot_be_requested(shop):

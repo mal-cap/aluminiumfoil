@@ -88,7 +88,7 @@ def create_request(user, app_id, min_version=None, note=None, is_admin=False):
             row.min_version = min_version
             db.session.commit()
             return row, False
-        if not request_satisfied(row.kind, row.min_version, owned):
+        if not request_satisfied(row.kind, row.min_version, owned, min_version):
             if (min_version or 0) > (row.min_version or 0):
                 row.min_version = min_version
                 db.session.commit()
@@ -124,10 +124,10 @@ def delete_request(request_id, user=None, is_admin=False):
     db.session.commit()
 
 
-def request_state(row, owned_version):
+def request_state(row, owned_version, latest=None):
     if row.status == STATUS_DENIED:
         return STATE_DENIED
-    if request_satisfied(row.kind, row.min_version, owned_version):
+    if request_satisfied(row.kind, row.min_version, owned_version, latest):
         return STATE_OWNED
     return STATE_WANTED
 
@@ -136,9 +136,10 @@ def describe_requests(rows, user=None, is_admin=False):
     """Requests as the UI shows them: names, state and what the viewer may do."""
     app_ids = {row.app_id for row in rows}
     owned = owned_versions_for(app_ids)
-    names = {}
+    names, latest = {}, {}
     if titledb_imported_at() is not None:
-        names = catalog_for({base_id(a) for a in app_ids}, app_ids).names
+        catalog = catalog_for({base_id(a) for a in app_ids}, app_ids)
+        names, latest = catalog.names, catalog.latest_update
     out = []
     for row in rows:
         base = base_id(row.app_id)
@@ -153,7 +154,8 @@ def describe_requests(rows, user=None, is_admin=False):
             'min_version': row.min_version,
             'owned_version': owned.get(row.app_id),
             'status': row.status,
-            'state': request_state(row, owned.get(row.app_id)),
+            'state': request_state(row, owned.get(row.app_id),
+                                   latest.get(base) if row.kind == KIND_UPDATE else None),
             'user': row.user.user if row.user else None,
             'note': row.note,
             'created_at': iso(row.created_at),
