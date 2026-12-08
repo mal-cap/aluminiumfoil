@@ -175,11 +175,18 @@
         return state.requests.concat(automatic);
     }
 
+    // As the server folds names: no case, accents or symbols, punctuation as spaces.
+    function fold(value) {
+        return String(value || '').replace(/[\u2122\u00ae\u00a9]/g, '')
+            .normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+            .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    }
+
     function matches(row, text) {
         if (!text) return true;
-        const haystack = [row.name, row.content_name, row.app_id, row.base_id, row.user,
-                          row.automatic ? 'automatic' : ''].join(' ').toLowerCase();
-        return haystack.includes(text);
+        const haystack = fold([row.name, row.content_name, row.app_id, row.base_id, row.user,
+                               row.automatic ? 'automatic' : ''].join(' '));
+        return haystack.includes(fold(text));
     }
 
     function render() {

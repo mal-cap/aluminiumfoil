@@ -32,7 +32,7 @@ TITLEDB_JSON = {
     ALPHA:       {"id": ALPHA, "name": "Alpha Game", "publisher": "Nintendo"},
     ALPHA_DLC_1: {"id": ALPHA_DLC_1, "name": "Alpha Extra Levels"},
     ALPHA_DLC_2: {"id": ALPHA_DLC_2, "name": "Alpha Costume Pack"},
-    BETA:        {"id": BETA, "name": "Beta Game", "publisher": "Sega"},
+    BETA:        {"id": BETA, "name": "Bêta™ Game", "publisher": "Sega"},
 }
 
 # (title_id, have_base, up_to_date, complete,
@@ -173,6 +173,10 @@ FILTER_CASES = [
     ("search own name", {"search": "costume"},       {ALPHA_DLC_2}),
     ("search app id", {"search": ALPHA_DLC_1},       {ALPHA_DLC_1}),
     ("search misses", {"search": "nothing here"},    set()),
+    # Names fold: no accents, symbols or punctuation on either side.
+    ("search unaccented", {"search": "beta game"},   {BETA}),
+    ("search accented", {"search": "BÊTA"},           {BETA}),
+    ("search punctuation", {"search": "alpha-costume"}, {ALPHA_DLC_2}),
 ]
 
 

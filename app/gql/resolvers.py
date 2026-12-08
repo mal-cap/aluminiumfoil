@@ -9,6 +9,7 @@ from constants import APP_TYPE_BASE, APP_TYPE_DLC, APP_TYPE_UPD
 from containers.verification import status_of
 from db import best_file, db, rank_reason
 from settings import get_settings
+from utils import fold_text
 
 from .context import GraphQLContext
 from .filters import (
@@ -122,15 +123,21 @@ _LATEST_VERSION_OWNED = """(
 # parent title's name, and either id. TitleFilter/AppFilter AND their fields, so an
 # OR across columns has to be its own argument.
 _APP_SEARCH = """(
-    tda.name LIKE :search COLLATE NOCASE
-    OR td.name LIKE :search COLLATE NOCASE
+    fold(tda.name) LIKE :search_folded
+    OR fold(td.name) LIKE :search_folded
     OR a.app_id LIKE :search COLLATE NOCASE
     OR ot.title_id LIKE :search COLLATE NOCASE
 )"""
 
 _TITLE_SEARCH = """(
-    td.name LIKE :search COLLATE NOCASE OR td.id LIKE :search COLLATE NOCASE
+    fold(td.name) LIKE :search_folded OR td.id LIKE :search COLLATE NOCASE
 )"""
+
+
+def _search_params(params: dict, search: str) -> None:
+    """Ids match the text as typed; names match it folded (see utils.fold_text)."""
+    params["search"] = f"%{search}%"
+    params["search_folded"] = f"%{fold_text(search) or search}%"
 
 
 def _pk_clause(column: str, pks: list, params: dict) -> str:
@@ -829,7 +836,7 @@ def resolve_titles(*, owned: Optional[bool], filter: Optional[TitleFilter],
         where.append(f"{_title_id_type(id_sql)} IN "
                      f"({','.join(f':tt_{i}' for i in range(len(app_type)))})")
     if search:
-        params["search"] = f"%{search}%"
+        _search_params(params, search)
         where.append(_TITLE_SEARCH)
     order_by_sql = order_sql(order_by, TITLE_ORDER, default_order)
 
@@ -943,7 +950,7 @@ def resolve_apps(*, owned: Optional[bool], app_type: Optional[List[AppType]],
         params["cpl_arg"] = 1 if complete else 0
         where.append(f"a.app_type = '{APP_TYPE_BASE}' AND ot.complete = :cpl_arg")
     if search:
-        params["search"] = f"%{search}%"
+        _search_params(params, search)
         where.append(_APP_SEARCH)
 
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""

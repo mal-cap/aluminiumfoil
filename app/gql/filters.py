@@ -18,6 +18,7 @@ from containers.verification import (
 )
 from db import verification_status
 from titledb.schema import SOURCE_CUSTOM, SOURCE_EXTRACT, SOURCE_TITLEDB
+from utils import fold_text
 
 from .docs import desc, described
 from .scalars import BigInt
@@ -366,8 +367,8 @@ def id_fragment(value: str) -> Optional[str]:
 
 
 def title_clauses(alias: str, value: str, params: dict, key: str) -> List[str]:
-    params[f"{key}_ct"] = f"%{value}%"
-    tests = [f"td.name LIKE :{key}_ct COLLATE NOCASE"]
+    params[f"{key}_ct"] = f"%{fold_text(value) or value}%"
+    tests = [f"fold(td.name) LIKE :{key}_ct"]
     fragment = id_fragment(value)
     if fragment:
         params[f"{key}_id"] = f"%{fragment}%"

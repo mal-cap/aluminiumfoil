@@ -6,6 +6,7 @@ import socket
 import sys
 import threading
 import time
+import unicodedata
 from datetime import timedelta
 from functools import wraps
 from pathlib import Path
@@ -449,3 +450,21 @@ def human_size(n):
         if size < 1024 or unit == 'TB':
             return f'{size:.1f} {unit}'
         size /= 1024
+
+
+_FOLD_DROP = str.maketrans('', '', '\u2122\u00ae\u00a9')  # (TM) (R) (C): NFKD spells TM out
+_FOLD_SEPARATORS = re.compile(r'[\W_]+')
+
+
+def fold_text(value):
+    """Text as a search compares it: no case, accents or symbols, punctuation as spaces.
+
+    "Pokémon™ Legends: Arceus" and "pokemon legends arceus" fold alike. Registered on every
+    SQLite connection as fold(), so a query folds both sides the same way.
+    """
+    if value is None:
+        return None
+    text = unicodedata.normalize('NFKD', str(value).translate(_FOLD_DROP))
+    text = ''.join(c for c in text if not unicodedata.combining(c)).casefold()
+    return _FOLD_SEPARATORS.sub(' ', text).strip()
+

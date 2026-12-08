@@ -18,7 +18,7 @@ import logging
 import datetime
 from constants import *
 from flask import request, send_from_directory
-from utils import throttle, client_address
+from utils import throttle, client_address, fold_text
 import titledb
 
 # Retrieve main logger
@@ -38,6 +38,8 @@ def _titledb_signature():
 
 @event.listens_for(Engine, "connect")
 def _set_sqlite_pragmas(dbapi_connection, connection_record):
+    if hasattr(dbapi_connection, "create_function"):
+        dbapi_connection.create_function("fold", 1, fold_text, deterministic=True)
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.execute("PRAGMA busy_timeout=30000")
