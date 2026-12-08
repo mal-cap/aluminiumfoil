@@ -17,9 +17,13 @@ const TitleRequests = (() => {
     const esc = s => String(s === null || s === undefined ? '' : s)
         .replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;',
                                     "'": '&#39;'}[c]));
+    /** acquisition/ids.py's app_kind: the low 13 bits name the kind, null if none. */
     const kindOf = id => {
-        const suffix = String(id || '').slice(-3);
-        return suffix === '000' ? 'base' : suffix === '800' ? 'update' : 'dlc';
+        const low = parseInt(String(id || '').slice(-4), 16) & 0x1FFF;
+        if (Number.isNaN(low)) return null;
+        if (low === 0) return 'base';
+        if (low === 0x800) return 'update';
+        return (low & 0x1000) && (low & 0xFFF) ? 'dlc' : null;
     };
 
     let overview = null;

@@ -88,10 +88,13 @@
         .replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;',
                                     "'": '&#39;'}[c]));
 
-    /** The id arithmetic of acquisition/ids.py: the suffix names the kind. */
+    /** acquisition/ids.py's app_kind: the low 13 bits name the kind, null if none. */
     function kindOf(appId) {
-        const suffix = String(appId || '').slice(-3).toUpperCase();
-        return suffix === '000' ? 'base' : suffix === '800' ? 'update' : 'dlc';
+        const low = parseInt(String(appId || '').slice(-4), 16) & 0x1FFF;
+        if (Number.isNaN(low)) return null;
+        if (low === 0) return 'base';
+        if (low === 0x800) return 'update';
+        return (low & 0x1000) && (low & 0xFFF) ? 'dlc' : null;
     }
 
     async function api(url, options = {}) {
@@ -260,7 +263,7 @@
                 : `<button type="button" class="btn btn-sm btn-outline-primary" data-request="${esc(id)}">Request</button>`;
             return `<div class="list-group-item d-flex align-items-center gap-2">
                 <div class="me-auto">${esc(item.name || 'Unnamed')}
-                    <span class="badge border text-secondary ms-1">${KIND_LABELS[kind]}</span>
+                    <span class="badge border text-secondary ms-1">${esc(KIND_LABELS[kind] || "")}</span>
                     <div class="small text-secondary font-monospace">${esc(id)}</div></div>
                 ${buttons}</div>`;
         }).join('') || '<div class="list-group-item text-secondary">No match.</div>';
