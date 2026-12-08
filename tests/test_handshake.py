@@ -73,9 +73,17 @@ def test_identity_comes_from_settings(shop_app):
         "protocol_version": API_PROTOCOL_VERSION,
         "motd": "Welcome!",
         "public": True,
-        "remote": "shop.example.com",
+        # Clients save it over the address they were given, so it carries the mount point.
+        "remote": "shop.example.com" + shop_app.url_prefix,
         "features": FEATURES,
     }
+
+
+def test_remote_address_is_the_same_one_discovery_gives(shop_app):
+    """The handshake and a discovery reply must agree, or a client keeps rewriting the entry."""
+    set_shop_settings({"public": True, "host": "shop.example.com"})
+
+    assert handshake(shop_app).json["remote"] == discovery_payload()["remote"]
 
 
 def test_uid_is_the_one_discovery_answers_with(shop_app):

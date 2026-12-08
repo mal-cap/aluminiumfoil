@@ -59,8 +59,10 @@ class Image:
     """One piece of title artwork. `url` points at ownfoil's own media endpoint once a
     local copy has been stored, and at the catalogue's URL until then - which is what
     `local` distinguishes, since the two are otherwise indistinguishable to a client."""
-    url: str = desc("Where to load the image from. Local URLs are immutable and safe to "
-                    "cache indefinitely; upstream ones are not ownfoil's to promise.")
+    url: str = desc("Where to load the image from. A local URL is a path from the shop's root, "
+                    "to be joined onto the address the client connected to, which can carry a "
+                    "path of its own behind a reverse proxy. Local URLs are immutable and safe "
+                    "to cache indefinitely; upstream ones are not ownfoil's to promise.")
     size: ImageSize = desc("The rendition this URL resolves to. An upstream URL is always "
                            "`ORIGINAL`, whatever was asked for.")
     local: bool = desc("True when ownfoil serves the bytes itself. False means no local "
@@ -506,8 +508,10 @@ class App:
 
     @described_field
     def download_url(self) -> Optional[str]:
-        """Where to download this app, as a path on this server. Unlike `files` it is
-        not admin only - it is what a shop client reads the catalogue for.
+        """Where to download this app, as a path from the shop's root: joined onto the
+        address the client connected to, which can carry a path of its own behind a reverse
+        proxy. Unlike `files` it is not admin only - it is what a shop client reads the
+        catalogue for.
 
         An app can be carried by several files (an original and a compressed copy
         cataloged side by side, say) and this names one of them, the same copy

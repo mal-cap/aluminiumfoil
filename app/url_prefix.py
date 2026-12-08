@@ -111,3 +111,14 @@ def mounted_prefix():
     """The prefix configure_url_prefix last mounted the application at, '' for the root."""
     return _mounted
 
+
+def address_with_prefix(address, prefix):
+    """A shop address a client is told to use, e.g. the remote host, with the prefix added.
+
+    The configured remote host is a bare host[:port] - Tinfoil's host verification compares
+    it with the Host header - so the mount point is added here. An address that already
+    carries a path is left as it is.
+    """
+    if not address or not prefix or '/' in address.split('://', 1)[-1].rstrip('/'):
+        return address
+    return address.rstrip('/') + prefix

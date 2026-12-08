@@ -17,7 +17,10 @@ from flask.testing import FlaskClient
 from werkzeug.serving import make_server
 
 import fixture
-from url_prefix import PrefixMiddleware, normalize_url_prefix, url_prefix_from_env
+from discovery import discovery_payload
+from settings import set_shop_settings
+from url_prefix import (PrefixMiddleware, address_with_prefix,
+                        normalize_url_prefix, url_prefix_from_env)
 
 PREFIX = "/ownfoil"
 
@@ -242,3 +245,63 @@ def test_the_realtime_socket_upgrades_below_the_prefix(shop_app):
     finally:
         server.shutdown()
         server.server_close()
+
+
+# --- Shop clients ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("address, prefix, expected", [
+    ("shop.example.com", "/ownfoil", "shop.example.com/ownfoil"),
+    ("shop.example.com:8443", "/ownfoil", "shop.example.com:8443/ownfoil"),
+    ("shop.example.com/", "/ownfoil", "shop.example.com/ownfoil"),
+    ("shop.example.com", "", "shop.example.com"),
+    ("", "/ownfoil", ""),
+    # Already a full address: whoever typed it knows where the shop lives.
+    ("shop.example.com/elsewhere", "/ownfoil", "shop.example.com/elsewhere"),
+    ("https://shop.example.com/ownfoil", "/ownfoil", "https://shop.example.com/ownfoil"),
+])
+def test_addresses_given_to_clients_carry_the_prefix(address, prefix, expected):
+    assert address_with_prefix(address, prefix) == expected
+
+
+@pytest.mark.parametrize("path", [PREFIX, PREFIX + "/"])
+def test_the_handshake_answers_at_the_bare_prefix(shop_app, path):
+    """Sphaira adds a slash to the address it was given, other clients may not."""
+    if not shop_app.url_prefix:
+        pytest.skip("only a prefix can be given without its slash")
+    set_shop_settings({"public": True, "host": "shop.example.com"})
+    response = raw_client(shop_app).open(path, method="OPTIONS")
+
+    assert response.status_code == 200
+    assert response.json["remote"] == "shop.example.com" + shop_app.url_prefix
+
+
+def test_discovery_advertises_the_prefixed_remote_address(shop_app):
+    set_shop_settings({"host": "shop.example.com"})
+
+    assert discovery_payload()["remote"] == "shop.example.com" + shop_app.url_prefix
+
+
+DOWNLOADS = "{ apps(owned: true) { items { appId downloadUrl } } }"
+
+
+def test_download_urls_resolve_against_the_address_a_client_was_given(shop_app):
+    """downloadUrl stays relative to the shop's root: Sphaira and CyberFoil join it onto their
+    configured address, which already ends in the prefix. Prefixing it here would double it."""
+    set_shop_settings({"public": True})
+    items = shop_app.client.post("/api/graphql", json={"query": DOWNLOADS}).json["data"]["apps"]["items"]
+    url = next(item["downloadUrl"] for item in items if item["downloadUrl"])
+
+    assert url.startswith("/api/download/")
+    # The test client puts the prefix back in front, as Sphaira's base_url + url[1:] does.
+    response = shop_app.client.get(url)
+    assert response.status_code == 200
+    response.close()
+
+
+def test_the_setup_page_gives_clients_the_prefixed_addresses(shop_app):
+    set_shop_settings({"host": "shop.example.com"})
+    login(shop_app.client)
+    html = shop_app.client.get("/setup").get_data(as_text=True)
+
+    assert f"<code>shop.example.com{shop_app.url_prefix}</code>" in html
+    assert f"<code>https://shop.example.com{shop_app.url_prefix}</code>" in html

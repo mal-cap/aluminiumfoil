@@ -24,7 +24,7 @@ import realtime
 import titledb
 import os
 import secrets
-from url_prefix import configure_url_prefix, url_prefix_from_env
+from url_prefix import address_with_prefix, configure_url_prefix, url_prefix_from_env
 from clients import CyberFoilClient, TinfoilClient, SphairaClient
 
 def init():
@@ -268,8 +268,9 @@ def shop_handshake():
         'protocol_version': API_PROTOCOL_VERSION,
         'motd': settings['shop']['motd'],
         'public': settings['shop']['public'],
-        # No local address: only discovery, on the client's own network, gives one.
-        'remote': settings['shop']['host'],
+        # No local address: only discovery, on the client's own network, gives one. The
+        # client saves this one in place of what it was given, so it carries the mount point.
+        'remote': address_with_prefix(settings['shop']['host'], request.script_root),
         'features': {
             # Reached only past the shop access gate above, and downloads support Range.
             'shop': True,
