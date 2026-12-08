@@ -4,9 +4,10 @@ import logging
 import socket
 import threading
 
-from constants import APP_VERSION, DISCOVERY_MAGIC, DISCOVERY_PORT, DISCOVERY_REQUEST, HTTP_PORT
+from constants import APP_VERSION, DISCOVERY_MAGIC, DISCOVERY_PORT, DISCOVERY_REQUEST
 from settings import get_server_uid, get_settings
 from url_prefix import address_with_prefix, mounted_prefix
+from utils import listen_address
 
 logger = logging.getLogger('main')
 
@@ -22,9 +23,10 @@ def discovery_payload():
         'uid': get_server_uid(),
         'name': shop['name'],
         'version': APP_VERSION,
-        # A port, not an address: the client knows the host the reply came from. It can't
-        # carry the URL prefix, so a prefixed server is reached through `remote` instead.
-        'port': HTTP_PORT,
+        # A port, not an address: the client knows the host the reply came from. It is the
+        # one the web server listens on, OWNFOIL_PORT included. It can't carry the URL
+        # prefix, so a prefixed server is reached through `remote` instead.
+        'port': listen_address()[1],
         'remote': address_with_prefix(shop['host'], mounted_prefix()),
         'public': shop['public'],
     }

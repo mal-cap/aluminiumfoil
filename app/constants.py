@@ -25,7 +25,10 @@ TITLEDB_DEFAULT_FILES = [
 TITLES_DB_FILE = os.path.join(CONFIG_DIR, 'titles.db')
 OWNFOIL_DB = 'sqlite:///' + DB_FILE
 
+# Where the web server listens by default, overridden by OWNFOIL_HOST and OWNFOIL_PORT.
+HTTP_HOST = '0.0.0.0'
 HTTP_PORT = 8465
+# Clients broadcast discovery requests to this fixed port, whatever OWNFOIL_PORT is.
 DISCOVERY_PORT = 8465
 DISCOVERY_REQUEST = b'OWNFOIL_DISCOVER'
 DISCOVERY_MAGIC = 'OWNFOIL'

@@ -284,6 +284,31 @@ def test_discovery_advertises_the_prefixed_remote_address(shop_app):
     assert discovery_payload()["remote"] == "shop.example.com" + shop_app.url_prefix
 
 
+def test_discovery_gives_the_configured_port_and_the_prefixed_remote(shop_app, monkeypatch):
+    """OWNFOIL_PORT moves the port the console connects to; the prefix still rides on `remote`."""
+    monkeypatch.setenv("OWNFOIL_PORT", "41816")
+    set_shop_settings({"host": "shop.example.com"})
+    payload = discovery_payload()
+
+    assert payload["port"] == 41816
+    assert payload["remote"] == "shop.example.com" + shop_app.url_prefix
+
+
+@pytest.mark.parametrize("host, expected", [
+    ("127.0.0.1", "http://127.0.0.1:41816"),
+    ("::1", "http://[::1]:41816"),
+    ("0.0.0.0", "http://192.168.1.155:41816"),
+])
+def test_the_browser_opens_the_bound_address_below_the_prefix(url_prefix, monkeypatch, host, expected):
+    import local
+    import url_prefix as url_prefix_mod
+    import utils
+    monkeypatch.setattr(url_prefix_mod, "_mounted", url_prefix)
+    monkeypatch.setattr(utils, "get_lan_ip", lambda: "192.168.1.155")
+
+    assert local._ui_url(host, 41816) == expected + url_prefix
+
+
 DOWNLOADS = "{ apps(owned: true) { items { appId downloadUrl } } }"
 
 

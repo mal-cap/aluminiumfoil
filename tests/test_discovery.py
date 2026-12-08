@@ -79,6 +79,13 @@ def test_reply_describes_the_shop(responder):
     }
 
 
+def test_reply_gives_the_configured_port(responder, monkeypatch):
+    """The console connects to the port in the reply, so it must be the one the server is on."""
+    monkeypatch.setenv("OWNFOIL_PORT", "41816")
+
+    assert ask(responder)["port"] == 41816
+
+
 def test_uid_identifies_the_server_across_requests(responder):
     """Clients key saved servers on the uid, so two answers from one shop must carry the same one."""
     first, second = ask(responder)["uid"], ask(responder)["uid"]

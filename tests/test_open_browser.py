@@ -39,13 +39,13 @@ def test_main_does_not_open_a_browser_unless_asked():
 def test_url_prefers_the_lan_ip(monkeypatch):
     """Windows can leave loopback unreachable while the LAN address serves fine."""
     monkeypatch.setattr(utils, 'get_lan_ip', lambda: '192.168.1.155')
-    assert local._ui_url() == 'http://192.168.1.155:8465'
+    assert local._ui_url('0.0.0.0', 8465) == 'http://192.168.1.155:8465'
 
 
 def test_url_falls_back_to_loopback(monkeypatch):
     """An offline machine has no LAN address, but the server still answers locally."""
     monkeypatch.setattr(utils, 'get_lan_ip', lambda: None)
-    assert local._ui_url() == 'http://127.0.0.1:8465'
+    assert local._ui_url('0.0.0.0', 8465) == 'http://127.0.0.1:8465'
 
 
 def test_open_ui_hands_the_url_to_the_browser(monkeypatch):
