@@ -71,12 +71,16 @@ def iso(moment):
     return moment.strftime('%Y-%m-%dT%H:%M:%SZ') if moment else None
 
 
-def request_satisfied(kind, min_version, owned_version):
-    """Does the library hold what a request asked for?"""
+def request_satisfied(kind, min_version, owned_version, latest=None):
+    """Does the library hold what a request asked for?
+
+    An update request is for being up to date: it needs the newer of the version it
+    stored and `latest`, the newest update titledb knows now (when given).
+    """
     if owned_version is None:
         return False
     if kind == KIND_UPDATE:
-        return owned_version >= (min_version or 0)
+        return owned_version >= max(min_version or 0, latest or 0)
     return True
 
 
@@ -92,13 +96,14 @@ def compute_wanted(requests: List[OpenRequest], installed: List[InstalledTitle],
 
     for req in requests:
         owned = owned_versions.get(req.app_id)
-        if request_satisfied(req.kind, req.min_version, owned):
+        # Whatever titledb knows now: a newer update than the one asked for is still
+        # what the request is for, and the request stays wanted until it is owned.
+        latest = (catalog.latest_update.get(base_id(req.app_id)) or 0
+                  if req.kind == KIND_UPDATE else 0)
+        if request_satisfied(req.kind, req.min_version, owned, latest):
             continue
         item = entry(req.app_id, req.kind)
         if req.kind == KIND_UPDATE:
-            # Whatever titledb knows now: a newer update than the one asked for is
-            # still what the request is for.
-            latest = catalog.latest_update.get(base_id(req.app_id)) or 0
             item['min_version'] = max(item['min_version'] or 0, req.min_version or 0, latest)
         item['since'].append(req.created_at)
         item['requests'].append({'type': 'request', 'request_id': req.request_id,
