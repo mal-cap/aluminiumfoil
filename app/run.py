@@ -4,6 +4,7 @@ from gunicorn.app.base import BaseApplication
 from gunicorn.glogging import Logger as GunicornLogger
 
 from constants import HTTP_PORT
+from url_prefix import mounted_prefix
 from utils import ColoredFormatter, LOG_FORMAT, LOG_DATEFMT
 from worker_pool import WorkerPool
 
@@ -19,6 +20,12 @@ class OwnfoilLogger(GunicornLogger):
             for handler in log.handlers:
                 handler.setFormatter(formatter)
         self.error_log.addFilter(lambda record: record.getMessage() != 'Handling signal: winch')
+
+    def atoms(self, resp, req, environ, request_time):
+        # Log the path as requested: below a URL prefix, PATH_INFO no longer starts with it.
+        atoms = super().atoms(resp, req, environ, request_time)
+        atoms['U'] = environ.get('SCRIPT_NAME', '') + (environ.get('PATH_INFO') or '')
+        return atoms
 
 
 class OwnfoilServer(BaseApplication):
@@ -96,7 +103,9 @@ def main():
         'worker_exit': worker_exit,
     }
 
-    logger.info('Initialization done, starting Gunicorn server...')
+    prefix = mounted_prefix()
+    logger.info('Initialization done, starting Gunicorn server'
+                + (f' below the URL prefix {prefix}/' if prefix else '') + '...')
     OwnfoilServer(app, options).run()
 
 

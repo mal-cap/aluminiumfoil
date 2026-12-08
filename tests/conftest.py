@@ -32,15 +32,47 @@ atexit.register(shutil.rmtree, _CONFIG_DIR, True)
 sys.argv = sys.argv[:1]
 
 import pytest
+from flask.testing import FlaskClient
+
+
+
+class PrefixedClient(FlaskClient):
+    """A test client for an app mounted below a URL prefix.
+
+    Requests keep the paths the tests spell, '/api/graphql', and go out as a client given the
+    prefixed address would send them, '/ownfoil/api/graphql', through PrefixMiddleware. With
+    no prefix it is the plain Flask test client.
+    """
+
+    url_prefix = ""
+
+    def open(self, *args, **kwargs):
+        if args and isinstance(args[0], str) and args[0].startswith("/"):
+            args = (self.url_prefix + args[0],) + args[1:]
+        return super().open(*args, **kwargs)
 
 
 @pytest.fixture
-def shop_app(tmp_path, monkeypatch):
+def url_prefix():
+    """The prefix shop_app is mounted at: the root unless a module overrides this fixture.
+
+    A module re-runs its tests below a prefix by overriding it with a parametrised one:
+
+        @pytest.fixture(params=["", PREFIX], ids=["root", "prefixed"])
+        def url_prefix(request):
+            return request.param
+    """
+    return ""
+
+
+@pytest.fixture
+def shop_app(tmp_path, monkeypatch, url_prefix):
     """The real app object, on an empty database and the capture harness' fixture library.
 
     The shop routes live on app.py's module-level `app` rather than on a create_app()
     instance, so these tests use that one: its database is the session config dir redirected
-    above, rebuilt here for every test.
+    above, rebuilt here for every test. It is mounted at `url_prefix`, and its client sends
+    every request below it.
     """
     import types
 
@@ -49,6 +81,7 @@ def shop_app(tmp_path, monkeypatch):
     import utils
     from app import app
     from db import db, init_db
+    from url_prefix import configure_url_prefix, mounted_prefix
 
     # Per-test settings, so one test's shop configuration can't reach the next.
     monkeypatch.setattr(settings_mod, "CONFIG_FILE", str(tmp_path / "settings.yaml"))
@@ -66,4 +99,14 @@ def shop_app(tmp_path, monkeypatch):
         fixture.seed_users()
         fixture.seed_library(library_root)
 
-    return types.SimpleNamespace(app=app, client=app.test_client(), library_root=library_root)
+    # The app is shared by every test, so its mount point is put back afterwards.
+    previous = mounted_prefix()
+    configure_url_prefix(app, url_prefix)
+    # Every client of this app, app.test_client() in a test included, sends below it.
+    monkeypatch.setattr(app, "test_client_class",
+                        type("PrefixedClient", (PrefixedClient,), {"url_prefix": url_prefix}))
+    try:
+        yield types.SimpleNamespace(app=app, client=app.test_client(), library_root=library_root,
+                                    url_prefix=url_prefix)
+    finally:
+        configure_url_prefix(app, previous)

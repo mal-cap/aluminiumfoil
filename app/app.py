@@ -24,6 +24,7 @@ import realtime
 import titledb
 import os
 import secrets
+from url_prefix import configure_url_prefix, url_prefix_from_env
 from clients import CyberFoilClient, TinfoilClient, SphairaClient
 
 def init():
@@ -170,6 +171,9 @@ def create_app(db_uri=None):
     login_manager.init_app(app)
 
     app.register_blueprint(auth_blueprint)
+
+    # Behind a reverse proxy serving it at a sub-path, e.g. OWNFOIL_URL_PREFIX=/ownfoil.
+    configure_url_prefix(app, url_prefix_from_env())
 
     return app
 
