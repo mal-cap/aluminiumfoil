@@ -24,6 +24,9 @@ const TitleRequests = (() => {
 
     let overview = null;
 
+    /** Keeps a badge and its button on one line in the narrow status column. */
+    const inline = html => `<span class="d-inline-flex align-items-center gap-1 text-nowrap">${html}</span>`;
+
     function why(sources) {
         return (sources || []).map(s => s.type === 'request'
             ? `Requested by ${s.user || 'someone'}`
@@ -36,7 +39,7 @@ const TitleRequests = (() => {
 
     function requestButton(appId, label = 'Request') {
         if (!overview || !overview.can_request) return '';
-        return `<button type="button" class="btn btn-sm btn-outline-primary py-0 ms-1"
+        return `<button type="button" class="btn btn-sm btn-outline-primary py-0"
             data-title-request="${esc(appId)}">${esc(label)}</button>`;
     }
 
@@ -72,7 +75,7 @@ const TitleRequests = (() => {
                     || (kindOf(appId) === 'update' && version === newestUpdate))) {
                 html = status.innerHTML + requestButton(appId);
             }
-            if (html !== null) status.innerHTML = html;
+            if (html !== null) status.innerHTML = inline(html);
         });
     }
 
@@ -93,7 +96,7 @@ const TitleRequests = (() => {
             <div class="title-row title-row--head"><span class="title-col--name">Not in the library</span></div>
             ${rows.map(([name, status]) => `<div class="title-row">
                 <span class="title-col--name">${esc(name)}</span>
-                <span class="title-col--status">${status || ''}</span></div>`).join('')}
+                <span class="title-col--status">${inline(status || '')}</span></div>`).join('')}
         </section>`;
     }
 
