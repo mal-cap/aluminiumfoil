@@ -94,6 +94,39 @@ def test_update_auto_want_can_be_switched_off():
     assert compute_wanted([], installed, {}, CATALOG, want_updates=False) == []
 
 
+def test_a_base_request_also_wants_the_newest_update():
+    [base, update] = compute_wanted([req(1, GAME, 'base')], [], {}, CATALOG)
+    assert (base['app_id'], base['kind']) == (GAME, 'base')
+    assert (update['app_id'], update['kind'], update['min_version']) == (GAME_UPDATE, 'update', V2)
+    assert update['sources'] == [{'type': 'request', 'request_id': 1, 'user': 'player'}]
+
+
+def test_a_requested_base_once_owned_still_wants_its_update_until_it_is_owned():
+    [update] = compute_wanted([req(1, GAME, 'base')], [], {GAME: 0}, CATALOG)
+    assert update['app_id'] == GAME_UPDATE
+    [update] = compute_wanted([req(1, GAME, 'base')], [], {GAME: 0, GAME_UPDATE: V1}, CATALOG)
+    assert update['owned_version'] == V1
+    # A base release that carried the newest update leaves nothing wanted.
+    assert compute_wanted([req(1, GAME, 'base')], [], {GAME: 0, GAME_UPDATE: V2}, CATALOG) == []
+
+
+def test_a_requested_base_with_no_update_wants_only_the_base():
+    [item] = compute_wanted([req(1, OTHER, 'base')], [], {}, CATALOG)
+    assert item['app_id'] == OTHER
+
+
+def test_a_base_request_and_an_installed_copy_share_one_update_item():
+    [_, update] = compute_wanted([req(1, GAME, 'base')], [InstalledTitle('friend', GAME, T1)],
+                                 {}, CATALOG)
+    assert update['since'] == '2026-12-08T04:00:00Z'
+    assert [s['type'] for s in update['sources']] == ['request', 'inventory']
+
+
+def test_the_update_of_a_requested_base_follows_the_auto_want_switch():
+    [item] = compute_wanted([req(1, GAME, 'base')], [], {}, CATALOG, want_updates=False)
+    assert item['app_id'] == GAME
+
+
 def test_an_installed_game_with_no_update_wants_nothing():
     assert compute_wanted([], [InstalledTitle('player', OTHER, T0)], {}, CATALOG) == []
 
@@ -123,8 +156,9 @@ def test_sources_merge_into_one_item_per_app_id():
 
 def test_items_are_ordered_by_app_id():
     requests = [req(1, OTHER, 'base'), req(2, GAME_DLC_B, 'dlc'), req(3, GAME, 'base')]
-    assert [i['app_id'] for i in compute_wanted(requests, [], {}, CATALOG)] == \
-        [GAME, GAME_DLC_B, OTHER]
+    # GAME's base request brings its update along.
+    ids = [i['app_id'] for i in compute_wanted(requests, [], {}, CATALOG)]
+    assert ids == sorted([GAME, GAME_UPDATE, GAME_DLC_B, OTHER])
 
 
 @pytest.mark.parametrize('kind, min_version, owned, satisfied', [

@@ -4,7 +4,9 @@
 
 - every open request the library does not yet satisfy (D3: no approval step);
 - for every game a console has installed, the newest update titledb knows, while the
-  library holds none that recent (D2, switchable with `acquisition.auto_want_updates`).
+  library holds none that recent (D2, switchable with `acquisition.auto_want_updates`);
+- the same for every requested base game, under the same switch: a base release is
+  usually the cartridge version, so the request is only met in full with its update.
 
 Missing DLC of installed games is deliberately *not* wanted (D1): the title page offers
 it with a one-click request instead.
@@ -94,7 +96,27 @@ def compute_wanted(requests: List[OpenRequest], installed: List[InstalledTitle],
         return entries.setdefault(app_id, {'kind': kind, 'min_version': None,
                                            'since': [], 'requests': [], 'inventory': []})
 
+    def want_newest_update(base, since, source):
+        latest = catalog.latest_update.get(base)
+        if not latest:
+            return
+        app_id = update_id(base)
+        owned = owned_versions.get(app_id)
+        if owned is not None and owned >= latest:
+            return
+        item = entry(app_id, KIND_UPDATE)
+        item['min_version'] = max(item['min_version'] or 0, latest)
+        item['since'].append(since)
+        item['requests' if source['type'] == 'request' else 'inventory'].append(source)
+
     for req in requests:
+        if want_updates and req.kind == KIND_BASE:
+            # Wanted whether or not the base is owned yet: a base release that already
+            # carries the newest update leaves the library owning it, and nothing more
+            # is wanted.
+            want_newest_update(req.app_id, req.created_at,
+                               {'type': 'request', 'request_id': req.request_id,
+                                'user': req.user})
         owned = owned_versions.get(req.app_id)
         # Whatever titledb knows now: a newer update than the one asked for is still
         # what the request is for, and the request stays wanted until it is owned.
@@ -111,19 +133,10 @@ def compute_wanted(requests: List[OpenRequest], installed: List[InstalledTitle],
 
     if want_updates:
         for title in installed:
-            latest = catalog.latest_update.get(title.base_id)
-            if not latest:
-                continue
-            app_id = update_id(title.base_id)
-            owned = owned_versions.get(app_id)
-            if owned is not None and owned >= latest:
-                continue
-            item = entry(app_id, KIND_UPDATE)
-            item['min_version'] = max(item['min_version'] or 0, latest)
-            item['since'].append(title.first_seen_at)
             # Sphaira never sends installed versions, so there is none to report.
-            item['inventory'].append({'type': 'inventory', 'user': title.user,
-                                      'installed_version': None})
+            want_newest_update(title.base_id, title.first_seen_at,
+                               {'type': 'inventory', 'user': title.user,
+                                'installed_version': None})
 
     items = []
     for app_id in sorted(entries):
