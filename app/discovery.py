@@ -4,8 +4,9 @@ import logging
 import socket
 import threading
 
-from constants import APP_VERSION, DISCOVERY_MAGIC, DISCOVERY_PORT, DISCOVERY_REQUEST, HTTP_PORT
+from constants import APP_VERSION, DISCOVERY_MAGIC, DISCOVERY_PORT, DISCOVERY_REQUEST
 from settings import get_server_uid, get_settings
+from utils import listen_address
 
 logger = logging.getLogger('main')
 
@@ -22,7 +23,8 @@ def discovery_payload():
         'name': shop['name'],
         'version': APP_VERSION,
         # A port, not an address: the client knows the host the reply came from.
-        'port': HTTP_PORT,
+        # The one the web server listens on, OWNFOIL_PORT included.
+        'port': listen_address()[1],
         'remote': shop['host'],
         'public': shop['public'],
     }
