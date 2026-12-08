@@ -8,7 +8,7 @@ import threading
 import time
 import unicodedata
 from datetime import timedelta
-from functools import wraps
+from functools import lru_cache, wraps
 from pathlib import Path
 from typing import Optional, Tuple
 import os
@@ -464,7 +464,13 @@ def fold_text(value):
     """
     if value is None:
         return None
-    text = unicodedata.normalize('NFKD', str(value).translate(_FOLD_DROP))
-    text = ''.join(c for c in text if not unicodedata.combining(c)).casefold()
-    return _FOLD_SEPARATORS.sub(' ', text).strip()
+    return _fold(str(value))
+
+
+@lru_cache(maxsize=1 << 17)  # titledb has ~70k names: a search re-folds the same ones
+def _fold(text):
+    if not text.isascii():
+        text = unicodedata.normalize('NFKD', text.translate(_FOLD_DROP))
+        text = ''.join(c for c in text if not unicodedata.combining(c))
+    return _FOLD_SEPARATORS.sub(' ', text.casefold()).strip()
 
