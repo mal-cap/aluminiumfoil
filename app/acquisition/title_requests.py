@@ -3,18 +3,27 @@
 Anyone with shop access may ask for content, and every request is wanted at once (D3):
 there is no approval step, only an admin's veto. A request is never closed - the
 library owning what it asked for is what makes it done, which `request_state` reads.
+
+The veto sticks: a denied row is kept as the record of the denial, the requester can
+neither re-request nor delete it, and only an admin can reopen it (by requesting it)
+or remove it. Requests are bounded: ids titledb does not know are refused while it is
+available, and a non-admin may have at most `acquisition.max_open_requests` open
+requests the library does not satisfy yet.
 """
 from sqlalchemy import or_, text
 
 from db import db
 from .ids import KIND_UPDATE, InvalidAppId, base_id, parse_app_id, update_id
 from .models import TitleRequest
+from .settings import max_open_requests
 from .wanted import (
-    STATUS_DENIED, STATUS_OPEN, TitleDBUnavailable, catalog_for, iso,
+    STATUS_DENIED, STATUS_OPEN, TitleDBUnavailable, catalog_for, iso, known_app_ids,
     owned_versions_for, request_satisfied, titledb_imported_at,
 )
 
 MAX_NOTE = 500
+# Switch versions are u32.
+MAX_VERSION = 0xFFFFFFFF
 
 STATE_WANTED = 'wanted'
 STATE_OWNED = 'owned'
@@ -65,10 +74,12 @@ def create_request(user, app_id, min_version=None, note=None, is_admin=False):
             if not min_version:
                 raise RequestError(f'TitleDB knows no update for {base}.')
         elif isinstance(min_version, bool) or not isinstance(min_version, int) \
-                or min_version < 1:
-            raise RequestError('min_version must be a positive integer.')
+                or not 1 <= min_version <= MAX_VERSION:
+            raise RequestError(f'min_version must be an integer from 1 to {MAX_VERSION}.')
     else:
         min_version = None
+
+    _check_known(app_id, kind, base)
 
     if note is not None:
         if not isinstance(note, str):
@@ -97,11 +108,36 @@ def create_request(user, app_id, min_version=None, note=None, is_admin=False):
     if request_satisfied(kind, min_version, owned):
         raise RequestError('The library already has this.', status=409)
 
+    if not is_admin and user_id is not None:
+        limit = max_open_requests()
+        if limit and open_request_count(user_id) >= limit:
+            raise RequestError(f'You already have {limit} open requests. Wait for some '
+                               'to be fulfilled, or withdraw some.', status=429)
+
     row = TitleRequest(user_id=user_id, app_id=app_id, kind=kind, min_version=min_version,
                        status=STATUS_OPEN, note=note)
     db.session.add(row)
     db.session.commit()
     return row, True
+
+
+def _check_known(app_id, kind, base):
+    """Refuse an id titledb does not know, when it is available to ask."""
+    try:
+        known = known_app_ids({app_id, base})
+    except TitleDBUnavailable:
+        return
+    # An update is known through its game: titledb lists versions per base id.
+    if (base if kind == KIND_UPDATE else app_id) not in known:
+        raise RequestError(f'TitleDB does not know {app_id}.')
+
+
+def open_request_count(user_id):
+    """How many of a user's open requests the library does not satisfy yet."""
+    rows = TitleRequest.query.filter_by(user_id=user_id, status=STATUS_OPEN).all()
+    owned = owned_versions_for({row.app_id for row in rows})
+    return sum(1 for row in rows
+               if not request_satisfied(row.kind, row.min_version, owned.get(row.app_id)))
 
 
 def deny_request(request_id):
@@ -114,12 +150,19 @@ def deny_request(request_id):
 
 
 def delete_request(request_id, user=None, is_admin=False):
-    """Delete a request: an admin's call, or its own requester withdrawing it."""
+    """Delete a request: an admin's call, or its own requester withdrawing it.
+
+    A denied request is the record of an admin's decision, so only an admin can delete
+    it: were its requester able to, they could ask again and undo the denial.
+    """
     row = db.session.get(TitleRequest, request_id)
     if row is None:
         raise RequestError('No such request.', status=404)
     if not is_admin and (user is None or row.user_id != user.id):
         raise RequestError('Only an admin or the requester can delete a request.', status=403)
+    if not is_admin and row.status == STATUS_DENIED:
+        raise RequestError('An admin has denied this request; only an admin can remove it.',
+                           status=403)
     db.session.delete(row)
     db.session.commit()
 
@@ -161,14 +204,17 @@ def describe_requests(rows, user=None, is_admin=False):
             'created_at': iso(row.created_at),
             'mine': mine,
             'can_deny': is_admin and row.status != STATUS_DENIED,
-            'can_delete': is_admin or mine,
+            'can_delete': is_admin or (mine and row.status != STATUS_DENIED),
         })
     return out
 
 
-def all_requests():
-    return TitleRequest.query.order_by(TitleRequest.created_at.desc(),
-                                       TitleRequest.id.desc()).all()
+def all_requests(user_id=None):
+    """Every request, newest first; only one user's when `user_id` is given."""
+    query = TitleRequest.query
+    if user_id is not None:
+        query = query.filter_by(user_id=user_id)
+    return query.order_by(TitleRequest.created_at.desc(), TitleRequest.id.desc()).all()
 
 
 def dlc_id_range(base):

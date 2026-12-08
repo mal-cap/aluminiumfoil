@@ -152,7 +152,7 @@ def test_only_admins_deny(shop):
         db.session.get(TitleRequest, request_id).user_id = shop.admin_id
         db.session.commit()
     assert create(shop, GAME, user='admin').status_code == 200
-    assert listing(shop)['requests'][0]['state'] == 'wanted'
+    assert listing(shop, 'admin')['requests'][0]['state'] == 'wanted'
 
 
 def test_deny_wants_json(shop):
@@ -177,8 +177,10 @@ def test_permissions_are_spelled_out_per_row(shop):
     create(shop, OTHER, user='other')
     rows = {r['app_id']: r for r in listing(shop)['requests']}
     assert (rows[GAME]['can_delete'], rows[GAME]['can_deny']) == (True, False)
-    assert (rows[OTHER]['can_delete'], rows[OTHER]['can_deny']) == (False, False)
+    # Someone else's request is not theirs to see at all.
+    assert OTHER not in rows
     admin_rows = listing(shop, 'admin')['requests']
+    assert len(admin_rows) == 2
     assert all(r['can_delete'] and r['can_deny'] for r in admin_rows)
 
 
@@ -192,6 +194,10 @@ def test_the_listing_says_why_and_lists_automatic_wants(shop):
     assert body['titledb_available'] is True
     assert [r['content_name'] for r in body['requests']] == ['Example Extra A']
     assert body['wanted'][GAME_DLC_A]['sources'][0]['user'] == 'player'
+    # What another user's console holds is the admin's to see, not the player's.
+    assert body['automatic'] == [] and GAME_UPDATE not in body['wanted']
+
+    body = listing(shop, 'admin')
     assert [i['app_id'] for i in body['automatic']] == [GAME_UPDATE]
     assert body['automatic'][0]['sources'][0] == {
         'type': 'inventory', 'user': 'other', 'installed_version': None}
@@ -286,3 +292,142 @@ def test_the_title_page_loads_the_request_decorations(shop_app):
     assert f'data-overview-url="/foil/api/requests/title/{GAME}"' in page
     assert 'data-create-url="/foil/api/requests"' in page
     assert 'TitleRequests.decorate(' in page
+
+
+# --- A denial sticks (review M1) ---
+
+def test_a_requester_cannot_undo_a_denial(shop):
+    request_id = create(shop, GAME).get_json()['request']['id']
+    assert shop.client.post(f'/api/requests/{request_id}/deny', json={},
+                            headers=basic('admin')).status_code == 200
+    assert create(shop, GAME).status_code == 409
+
+    # Deleting it would let them ask again, so a denied request is not theirs to delete.
+    response = shop.client.delete(f'/api/requests/{request_id}', headers=basic('player'))
+    assert response.status_code == 403
+    assert create(shop, GAME).status_code == 409
+    [row] = listing(shop)['requests']
+    assert (row['state'], row['can_delete']) == ('denied', False)
+
+    # An admin still can, which lifts the denial.
+    assert shop.client.delete(f'/api/requests/{request_id}',
+                              headers=basic('admin')).status_code == 200
+    assert create(shop, GAME).status_code == 201
+
+
+# --- Bounds on what a user can ask for (review M2, L3) ---
+
+def set_limit(shop, limit):
+    from acquisition.settings import set_acquisition_settings
+    with shop.app.app_context():
+        set_acquisition_settings({'max_open_requests': limit})
+
+
+def test_open_requests_per_user_are_capped(shop):
+    set_limit(shop, 2)
+    assert create(shop, GAME).status_code == 201
+    assert create(shop, GAME_DLC_A).status_code == 201
+    response = create(shop, GAME_DLC_B)
+    assert response.status_code == 429
+    assert '2 open requests' in response.get_json()['error']
+
+    # Per user, admins are not limited, and asking again for an open one is not new.
+    assert create(shop, GAME_DLC_B, user='other').status_code == 201
+    assert create(shop, GAME_DLC_B, user='admin').status_code == 201
+    assert create(shop, GAME).status_code == 200
+
+    # A request the library has fulfilled no longer counts.
+    own(shop.app, GAME, 0)
+    assert create(shop, GAME_DLC_B).status_code == 201
+
+
+def test_no_cap_with_a_limit_of_zero(shop):
+    set_limit(shop, 0)
+    for app_id in (GAME, GAME_DLC_A, GAME_DLC_B, OTHER):
+        assert create(shop, app_id).status_code == 201
+
+
+def test_the_default_cap(shop):
+    from acquisition.settings import max_open_requests
+    with shop.app.app_context():
+        assert max_open_requests() == 200
+
+
+@pytest.mark.parametrize('app_id', [
+    'FFFFFFFFFFFF0000',    # well-formed, but no such game
+    '0100000000991001',    # a DLC of a game titledb does not know
+    '0100000000990800',    # an update of one
+])
+def test_ids_titledb_does_not_know_are_refused(shop, app_id):
+    response = create(shop, app_id, min_version=V1)
+    assert response.status_code == 400
+    assert 'TitleDB does not know' in response.get_json()['error']
+
+
+def test_without_titledb_any_well_formed_id_may_be_requested(shop, monkeypatch):
+    import acquisition.title_requests as tr
+    monkeypatch.setattr(wanted_mod, 'titledb_imported_at', lambda: None)
+    monkeypatch.setattr(tr, 'titledb_imported_at', lambda: None)
+    assert create(shop, 'FFFFFFFFFFFF0000').status_code == 201
+
+
+@pytest.mark.parametrize('min_version, status', [
+    (2 ** 70, 400),          # past int64: used to be an unhandled 500
+    (2 ** 62, 400),          # fits int64, but no Switch version is that large
+    (0x100000000, 400),
+    (0xFFFFFFFF, 201),       # the largest u32
+])
+def test_min_version_is_a_u32(shop, min_version, status):
+    response = create(shop, GAME_UPDATE, min_version=min_version)
+    assert response.status_code == status, response.get_data(as_text=True)
+
+
+def test_an_oversized_body_is_refused(shop):
+    body = '{"app_id": "%s", "note": "%s"}' % (GAME, 'x' * (2 * 1024 * 1024))
+    response = shop.client.post('/api/requests', data=body,
+                                content_type='application/json', headers=basic('player'))
+    assert response.status_code == 413
+    with shop.app.app_context():
+        assert TitleRequest.query.count() == 0
+
+
+# --- Who sees whose requests (review L5) ---
+
+def test_an_anonymous_caller_on_a_public_shop_sees_no_requests(shop):
+    create(shop, GAME, note='private note')
+    with shop.app.app_context():
+        record_inventory(shop.player_id, [GAME])
+    set_shop_settings({'public': True})
+
+    body = shop.client.get('/api/requests').get_json()
+    assert (body['requests'], body['wanted'], body['automatic']) == ([], {}, [])
+
+    overview = shop.client.get(f'/api/requests/title/{GAME}').get_json()
+    assert (overview['requests'], overview['wanted']) == ([], {})
+
+
+def test_a_user_sees_only_their_own_requests_and_no_one_else_s_name(shop):
+    create(shop, GAME_DLC_A, note='mine')
+    create(shop, GAME_DLC_A, user='other', note='private note')
+    create(shop, GAME_DLC_B, user='other')
+
+    body = listing(shop)
+    assert [(r['user'], r['note']) for r in body['requests']] == [('player', 'mine')]
+    assert list(body['wanted']) == [GAME_DLC_A]
+    assert [s['user'] for s in body['wanted'][GAME_DLC_A]['sources']] == ['player', None]
+    assert 'private note' not in str(body) and 'other' not in str(body)
+
+    overview = shop.client.get(f'/api/requests/title/{GAME}', headers=basic('player')).get_json()
+    assert [r['user'] for r in overview['requests']] == ['player']
+    assert {s['user'] for item in overview['wanted'].values() for s in item['sources']} \
+        == {'player', None}
+
+    admin = listing(shop, 'admin')
+    assert sorted(r['user'] for r in admin['requests']) == ['other', 'other', 'player']
+
+
+def test_the_requests_page_explains_that_update_requests_follow_the_newest(shop_app):
+    """Review L8: the behaviour is by design, and the page says so."""
+    shop_app.client.post('/login', data={'user': 'admin', 'password': 'adminpass1'})
+    html = shop_app.client.get('/requests').get_data(as_text=True)
+    assert 'becomes wanted again each time a newer one is released' in html

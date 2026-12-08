@@ -111,6 +111,8 @@ DEFAULT_SETTINGS = {
     },
     "acquisition": {
         "auto_want_updates": True,
+        # Per non-admin user, 0 for no limit.
+        "max_open_requests": 200,
     },
     "worker": {
         "count": 2,

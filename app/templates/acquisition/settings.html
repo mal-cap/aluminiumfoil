@@ -3,7 +3,7 @@
 <div class="settings-container container mt-3">
 
     <h2 class="pb-2">Acquisition API</h2>
-    <p>A downloader polls <code id="apiBase">{{ url_for('acquisition_api.handshake', _external=True) }}</code>
+    <p>A downloader polls <code id="apiBase" data-path="{{ url_for('acquisition_api.handshake') }}">{{ url_for('acquisition_api.handshake') }}</code>
         for what the library wants, and tells it when files land in a library path. It
         authenticates with the key below, sent as the <code>X-Api-Key</code> header.
         This server never downloads anything itself.</p>
@@ -35,7 +35,18 @@
         <div id="autoWantUpdatesHelp" class="form-text">When a console connects with Sphaira,
             the games installed on it are recorded. The newest update TitleDB knows for each
             of them is wanted while the library lacks it. Missing DLC is never wanted
-            automatically: the title page offers it with a request button instead.</div>
+            automatically: the title page offers it with a request button instead.
+            Requests for an update are not affected by this setting: they always follow
+            the newest update.</div>
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="maxOpenRequestsInput">Open requests per user</label>
+        <input type="number" class="form-control" id="maxOpenRequestsInput" min="0"
+               max="100000" step="1" style="max-width: 10rem"
+               aria-describedby="maxOpenRequestsHelp">
+        <div id="maxOpenRequestsHelp" class="form-text">The most requests a user who is not
+            an admin may have waiting for the library at once. <code>0</code> means no
+            limit.</div>
     </div>
     <div class="mb-3">
         <button type="button" class="btn btn-primary" id="submitAcquisitionBtn">Submit</button>
@@ -49,7 +60,11 @@
     const SETTINGS_URL = {{ url_for('get_settings_api')|tojson }};
     const ACQUISITION_URL = {{ url_for('acquisition.set_acquisition_settings_api')|tojson }};
     const API_KEY_URL = {{ url_for('acquisition.api_key_status_api')|tojson }};
-    const WANTED_URL = {{ url_for('acquisition_api.wanted', _external=True)|tojson }};
+    // The address as the browser reached it: behind a reverse proxy, the server only
+    // sees its own side of it, which can be an internal host or plain http.
+    const WANTED_URL = window.location.origin + {{ url_for('acquisition_api.wanted')|tojson }};
+    const apiBase = document.getElementById('apiBase');
+    apiBase.textContent = window.location.origin + apiBase.dataset.path;
 
     async function call(url, options = {}) {
         const response = await fetch(url, {credentials: 'same-origin',
@@ -103,6 +118,7 @@
         try {
             const body = await call(ACQUISITION_URL, {method: 'POST', body: JSON.stringify({
                 auto_want_updates: document.getElementById('autoWantUpdatesCheck').checked,
+                max_open_requests: Number(document.getElementById('maxOpenRequestsInput').value),
             })});
             feedback.className = 'ms-2 ' + (body.success ? 'text-success' : 'text-danger');
             feedback.textContent = body.success ? 'Saved.'
@@ -129,6 +145,8 @@
         const acquisition = (settings && settings.acquisition) || {};
         document.getElementById('autoWantUpdatesCheck').checked =
             acquisition.auto_want_updates !== false;
+        document.getElementById('maxOpenRequestsInput').value =
+            acquisition.max_open_requests ?? '';
     }).catch(console.error);
 </script>
 {% endblock %}
