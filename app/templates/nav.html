@@ -13,6 +13,11 @@
                 <li class="nav-item">
                     <a class="nav-link{% if title == 'Library' %} active" aria-current="page"{% else %}"{% endif %} href="/">Library</a>
                 </li>
+                {% if admin_account_created == false or current_user.is_authenticated %}
+                <li class="nav-item">
+                    <a class="nav-link{% if title == 'Requests' %} active" aria-current="page"{% else %}"{% endif %} href="{{ url_for('acquisition.requests_page') }}">Requests</a>
+                </li>
+                {% endif %}
                 {% if admin_account_created == false or (current_user.is_authenticated and current_user.has_shop_access()) %}
                 <li class="nav-item">
                     <a class="nav-link{% if title == 'Setup' %} active" aria-current="page"{% else %}"{% endif %}" href="/setup">Setup</a>

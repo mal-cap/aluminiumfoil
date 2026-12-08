@@ -18,12 +18,14 @@ API_VERSION = 1
 
 
 def init_app(app):
-    """Register the acquisition routes and task on an app.
+    """Register the acquisition routes, task and realtime topic on an app.
 
     Imported here rather than at module level: `db` imports the models from this
     package, and the routes and tasks import `db` back.
     """
-    from . import tasks  # noqa: F401 - registers record_inventory
+    from . import events, tasks  # noqa: F401 - register the realtime topic and the task
     from .api import api_blueprint
+    from .views import views_blueprint
 
     app.register_blueprint(api_blueprint)
+    app.register_blueprint(views_blueprint)

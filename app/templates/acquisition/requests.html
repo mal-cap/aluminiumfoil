@@ -1,0 +1,320 @@
+{% extends "base.html" %}
+
+{% block content %}
+{% include 'nav.html' %}
+<style>
+    .requests-filter { max-width: 18rem; }
+    .requests-table td:first-child { min-width: 14rem; }
+</style>
+<div class="container mt-3 requests-page">
+
+    <div class="task-section-head">
+        <h2 class="mb-0">Requests</h2>
+    </div>
+    <p class="text-secondary">Games, updates and DLC someone asked for, and the updates
+        installed games are missing. Everything listed as wanted is fetched as soon as a
+        downloader finds it; a request is done once the library holds it.</p>
+
+    <div id="titledbAlert" class="alert alert-warning d-none" role="alert">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        TitleDB is unavailable or being rebuilt, so names and the reasons something is
+        wanted cannot be shown right now.
+    </div>
+
+    <section id="newRequest" class="card mb-4 d-none">
+        <div class="card-body">
+            <h5 class="card-title">New request</h5>
+            <div class="row g-2 align-items-center">
+                <div class="col-md-7">
+                    <input type="search" id="requestSearch" class="form-control"
+                           placeholder="Search the catalogue by name or id" autocomplete="off">
+                </div>
+                <div class="col-md-5">
+                    <div class="input-group">
+                        <input type="text" id="requestId" class="form-control font-monospace"
+                               placeholder="or a 16-digit id" maxlength="16" autocomplete="off">
+                        <button type="button" class="btn btn-primary" id="requestIdBtn">Request</button>
+                    </div>
+                </div>
+            </div>
+            <div id="requestFeedback" class="form-text"></div>
+            <div id="searchResults" class="list-group list-group-flush mt-2"></div>
+        </div>
+    </section>
+
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <ul class="nav nav-pills" id="kindTabs" role="tablist">
+            <li class="nav-item"><button class="nav-link active" data-kind="all" type="button">
+                All <span class="badge text-bg-secondary" data-count="all">0</span></button></li>
+            <li class="nav-item"><button class="nav-link" data-kind="base" type="button">
+                Titles <span class="badge text-bg-secondary" data-count="base">0</span></button></li>
+            <li class="nav-item"><button class="nav-link" data-kind="update" type="button">
+                Updates <span class="badge text-bg-secondary" data-count="update">0</span></button></li>
+            <li class="nav-item"><button class="nav-link" data-kind="dlc" type="button">
+                DLC <span class="badge text-bg-secondary" data-count="dlc">0</span></button></li>
+        </ul>
+        <input type="search" id="requestFilter" class="form-control ms-auto requests-filter"
+               placeholder="Filter by name, id or user" autocomplete="off">
+    </div>
+
+    <table class="table align-middle requests-table">
+        <thead>
+            <tr><th>Content</th><th>Kind</th><th>Requested by</th><th>State</th>
+                <th>Why</th><th></th></tr>
+        </thead>
+        <tbody id="requestRows"></tbody>
+    </table>
+    <p id="requestsEmpty" class="text-secondary d-none">Nothing here.</p>
+</div>
+
+<script src="{{ url_for('static', filename='js/realtime.js') }}"></script>
+<script>
+    // Every URL comes from url_for, so the page works under a URL prefix.
+    const REQUESTS_URL = {{ url_for('acquisition.list_requests_api')|tojson }};
+    const GRAPHQL_URL = {{ url_for('graphql_dispatch')|tojson }};
+    const TITLE_URL = {{ url_for('title_page', title_id='__ID__')|tojson }};
+
+    const KIND_LABELS = {base: 'Title', update: 'Update', dlc: 'DLC'};
+    const SEARCH_QUERY = `
+        query RequestSearch($search: String!) {
+            titles(search: $search, pageSize: 15) { items { titleId name } }
+        }`;
+
+    let state = {requests: [], automatic: [], wanted: {}, can_admin: false,
+                 can_request: false, titledb_available: true};
+    let activeKind = 'all';
+
+    const esc = s => String(s === null || s === undefined ? '' : s)
+        .replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;',
+                                    "'": '&#39;'}[c]));
+
+    /** The id arithmetic of acquisition/ids.py: the suffix names the kind. */
+    function kindOf(appId) {
+        const suffix = String(appId || '').slice(-3).toUpperCase();
+        return suffix === '000' ? 'base' : suffix === '800' ? 'update' : 'dlc';
+    }
+
+    async function api(url, options = {}) {
+        const response = await fetch(url, {credentials: 'same-origin',
+            headers: {'Accept': 'application/json', 'Content-Type': 'application/json'},
+            ...options});
+        let body = null;
+        try { body = await response.json(); } catch (e) { /* not JSON */ }
+        if (!response.ok) {
+            throw new Error((body && body.error) || `HTTP ${response.status}`);
+        }
+        return body || {};
+    }
+
+    function sourceText(source) {
+        if (!source) return '';
+        if (source.type === 'request') {
+            return `Requested by ${esc(source.user || 'someone')}`;
+        }
+        if (source.type === 'inventory') {
+            return source.user ? `Installed on ${esc(source.user)}'s console`
+                               : 'Installed on a console';
+        }
+        return esc(source.type);
+    }
+
+    function contentCell(row) {
+        const title = row.name || 'Unrecognized title';
+        const detail = row.kind === 'dlc' ? (row.content_name || 'DLC')
+            : row.kind === 'update' ? (row.min_version ? `v${row.min_version} or newer` : 'Update')
+            : '';
+        return `<a href="${esc(TITLE_URL.replace('__ID__', row.base_id))}">${esc(title)}</a>
+            ${detail ? `<div class="small">${esc(detail)}</div>` : ''}
+            <div class="small text-secondary font-monospace">${esc(row.app_id)}</div>`;
+    }
+
+    function stateBadge(row) {
+        if (row.state === 'denied') return '<span class="badge text-bg-danger">Denied</span>';
+        if (row.state === 'owned') return '<span class="badge text-bg-success">Owned</span>';
+        return '<span class="badge text-bg-warning">Wanted</span>';
+    }
+
+    function whyCell(row) {
+        if (row.state === 'denied') return '<span class="text-secondary">Denied by an admin</span>';
+        if (row.state === 'owned') {
+            const version = row.owned_version ? ` (v${row.owned_version})` : '';
+            return `<span class="text-secondary">In the library${version}</span>`;
+        }
+        const item = state.wanted[row.app_id];
+        if (!item) return state.titledb_available ? '' : '<span class="text-secondary">Unknown</span>';
+        return (item.sources || []).map(s => `<div class="small">${sourceText(s)}</div>`).join('');
+    }
+
+    function actionsCell(row) {
+        if (!row.id) return '';
+        const buttons = [];
+        if (row.can_deny) {
+            buttons.push(`<button type="button" class="btn btn-sm btn-outline-warning"
+                data-deny="${row.id}">Deny</button>`);
+        }
+        if (row.can_delete) {
+            buttons.push(`<button type="button" class="btn btn-sm btn-outline-danger"
+                data-delete="${row.id}">Delete</button>`);
+        }
+        return `<div class="d-flex gap-1 justify-content-end">${buttons.join('')}</div>`;
+    }
+
+    /** Requests, then the updates wanted for installed games that nobody requested. */
+    function allRows() {
+        const automatic = state.automatic.map(item => ({
+            ...item, id: null, state: 'wanted', user: null, automatic: true,
+        }));
+        return state.requests.concat(automatic);
+    }
+
+    function matches(row, text) {
+        if (!text) return true;
+        const haystack = [row.name, row.content_name, row.app_id, row.base_id, row.user,
+                          row.automatic ? 'automatic' : ''].join(' ').toLowerCase();
+        return haystack.includes(text);
+    }
+
+    function render() {
+        const text = document.getElementById('requestFilter').value.trim().toLowerCase();
+        const rows = allRows().filter(row => matches(row, text));
+        const counts = {all: rows.length, base: 0, update: 0, dlc: 0};
+        rows.forEach(row => { counts[row.kind] = (counts[row.kind] || 0) + 1; });
+        document.querySelectorAll('[data-count]').forEach(badge => {
+            badge.textContent = counts[badge.dataset.count] || 0;
+        });
+
+        const shown = rows.filter(row => activeKind === 'all' || row.kind === activeKind);
+        document.getElementById('requestRows').innerHTML = shown.map(row => `<tr>
+            <td>${contentCell(row)}</td>
+            <td>${esc(KIND_LABELS[row.kind] || row.kind)}</td>
+            <td>${row.automatic ? '<span class="text-secondary">Automatic</span>'
+                                : esc(row.user || 'Anonymous')}</td>
+            <td>${stateBadge(row)}</td>
+            <td>${whyCell(row)}</td>
+            <td>${actionsCell(row)}</td>
+        </tr>`).join('');
+        document.getElementById('requestsEmpty').classList.toggle('d-none', shown.length > 0);
+        document.getElementById('titledbAlert').classList.toggle('d-none', state.titledb_available);
+        document.getElementById('newRequest').classList.toggle('d-none', !state.can_request);
+    }
+
+    async function load() {
+        try {
+            const body = await api(REQUESTS_URL);
+            state = {
+                requests: body.requests || [],
+                automatic: body.automatic || [],
+                wanted: body.wanted || {},
+                can_admin: !!body.can_admin,
+                can_request: !!body.can_request,
+                titledb_available: body.titledb_available !== false,
+            };
+        } catch (e) {
+            console.error(e);
+            document.getElementById('requestRows').innerHTML =
+                `<tr><td colspan="6" class="text-danger">Could not load requests: ${esc(e.message)}</td></tr>`;
+            return;
+        }
+        render();
+    }
+
+    function feedback(message, ok) {
+        const el = document.getElementById('requestFeedback');
+        el.textContent = message;
+        el.className = 'form-text ' + (ok ? 'text-success' : 'text-danger');
+    }
+
+    async function makeRequest(appId) {
+        try {
+            const body = await api(REQUESTS_URL, {method: 'POST',
+                                                  body: JSON.stringify({app_id: appId})});
+            feedback(body.created ? `Requested ${appId}.` : `${appId} was already requested.`, true);
+            await load();
+        } catch (e) {
+            feedback(e.message, false);
+        }
+    }
+
+    let searchToken = 0;
+    async function search(text) {
+        const token = ++searchToken;
+        const results = document.getElementById('searchResults');
+        if (text.length < 2) { results.innerHTML = ''; return; }
+        let items = [];
+        try {
+            const params = new URLSearchParams({query: SEARCH_QUERY,
+                                                variables: JSON.stringify({search: text})});
+            const response = await fetch(`${GRAPHQL_URL}?${params}`, {credentials: 'same-origin'});
+            const body = await response.json();
+            items = (body && body.data && body.data.titles && body.data.titles.items) || [];
+        } catch (e) {
+            console.error(e);
+        }
+        if (token !== searchToken) return;  // a later keystroke won
+        results.innerHTML = items.map(item => {
+            const id = String(item.titleId || '');
+            const kind = kindOf(id);
+            const buttons = kind === 'base'
+                ? `<button type="button" class="btn btn-sm btn-outline-primary" data-request="${esc(id)}">Game</button>
+                   <button type="button" class="btn btn-sm btn-outline-primary" data-request="${esc(id.slice(0, 13) + '800')}">Latest update</button>`
+                : `<button type="button" class="btn btn-sm btn-outline-primary" data-request="${esc(id)}">Request</button>`;
+            return `<div class="list-group-item d-flex align-items-center gap-2">
+                <div class="me-auto">${esc(item.name || 'Unnamed')}
+                    <span class="badge border text-secondary ms-1">${KIND_LABELS[kind]}</span>
+                    <div class="small text-secondary font-monospace">${esc(id)}</div></div>
+                ${buttons}</div>`;
+        }).join('') || '<div class="list-group-item text-secondary">No match.</div>';
+    }
+
+    document.addEventListener('click', async event => {
+        const tab = event.target.closest('[data-kind]');
+        if (tab) {
+            activeKind = tab.dataset.kind;
+            document.querySelectorAll('[data-kind]').forEach(t =>
+                t.classList.toggle('active', t === tab));
+            render();
+            return;
+        }
+        const request = event.target.closest('[data-request]');
+        if (request) {
+            makeRequest(request.dataset.request);
+            return;
+        }
+        const deny = event.target.closest('[data-deny]');
+        const remove = event.target.closest('[data-delete]');
+        if (!deny && !remove) return;
+        try {
+            if (deny) {
+                await api(`${REQUESTS_URL}/${deny.dataset.deny}/deny`,
+                          {method: 'POST', body: '{}'});
+            } else if (confirm('Delete this request?')) {
+                await api(`${REQUESTS_URL}/${remove.dataset.delete}`, {method: 'DELETE'});
+            }
+        } catch (e) {
+            alert(e.message);
+        }
+        load();
+    });
+
+    document.getElementById('requestFilter').addEventListener('input', render);
+    let searchTimer = null;
+    document.getElementById('requestSearch').addEventListener('input', event => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => search(event.target.value.trim()), 250);
+    });
+    document.getElementById('requestIdBtn').addEventListener('click', () => {
+        const id = document.getElementById('requestId').value.trim().toUpperCase();
+        if (!/^[0-9A-F]{16}$/.test(id)) {
+            feedback('An id is 16 hexadecimal digits.', false);
+            return;
+        }
+        makeRequest(id);
+    });
+
+    load();
+    // Requests, inventory and ownership change in the background; refetch when they do.
+    new Realtime(['requests']).on('requests', type => {
+        if (type === 'update') load();
+    }).start();
+</script>
+{% endblock %}
